@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Gemini - Indice Messaggi & Cartelle
 // @namespace    https://gemini.google.com/
-// @version      2.8.1
-// @description  Aggiunge una sidebar chiudibile a destra con l'indice dei prompt, comprime le risposte e aggiunge le Cartelle colorate con drag & drop e sync cloud nella sidebar sinistra di Gemini
+// @version      2.9.0
+// @description  Aggiunge una sidebar chiudibile a destra con l'indice dei prompt, comprime le risposte e aggiunge Cartelle colorate, Cestino 30gg e sync cloud nella sidebar sinistra di Gemini
 // @icon         https://www.gstatic.com/lamda/images/gemini_sparkle_aurora_33f86dc0c0257da337c63.svg
 // @match        https://gemini.google.com/*
 // @grant        GM_addStyle
@@ -20,6 +20,8 @@
     const SYNC_API_TOKEN = '8%9o5E$#';
     const SYNC_DEBOUNCE_MS = 650;
     const SYNC_PULL_COOLDOWN_MS = 15000;
+    const TRASH_RETENTION_DAYS = 30;
+    const TRASH_RETENTION_MS = TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000;
     const SIDEBAR_OPEN_WIDTH = 272;
     const SIDEBAR_COLLAPSED_WIDTH = 56;
     const COLLAPSED_RESPONSE_HEIGHT = 148;
@@ -1906,6 +1908,318 @@
             color: var(--gmo-lumi-on-surface-var);
             font-style: italic;
         }
+
+        /* =========================================================
+           CESTINO: BOTTONE TOP SIDEBAR, HIDING, MODALE & TOAST
+           ========================================================= */
+
+        .gmo-chat-trashed {
+            display: none !important;
+        }
+
+        .gmo-chat-deleting {
+            display: block !important;
+            position: fixed !important;
+            left: -9999px !important;
+            top: 0 !important;
+            opacity: 0 !important;
+            pointer-events: none !important;
+        }
+
+        body.gmo-silent-delete .cdk-overlay-container {
+            opacity: 0 !important;
+            pointer-events: none !important;
+        }
+
+        #gmo-trash-nav-item {
+            display: block;
+            width: 100%;
+            height: 32px;
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        #gmo-trash-nav-item.gmo-sidenav-mini {
+            display: none !important;
+        }
+
+        .gmo-trash-nav-btn {
+            display: flex;
+            align-items: center;
+            width: 100%;
+            height: 32px;
+            min-height: 32px;
+            padding: 0 8px 0 6px;
+            margin: 0;
+            border: none;
+            border-radius: var(--gem-sys-shape--corner-full, 9999px);
+            background: transparent;
+            color: var(--lumi-sys-color--on-surface, var(--gmo-lumi-on-surface));
+            cursor: pointer;
+            text-align: start;
+            box-sizing: border-box;
+            transition: background-color 0.12s ease;
+        }
+
+        .gmo-trash-nav-btn:hover {
+            background-color: var(--gmo-lumi-hover);
+        }
+
+        .gmo-trash-nav-btn:active {
+            background-color: var(--gmo-lumi-pressed);
+        }
+
+        .gmo-trash-nav-btn:focus-visible {
+            outline: 3px solid var(--gem-sys-color--secondary, var(--gmo-accent));
+            outline-offset: -3px;
+        }
+
+        .gmo-trash-nav-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 24px;
+            height: 24px;
+            margin-inline-end: 10px;
+            color: var(--lumi-sys-color--on-surface, var(--gmo-lumi-on-surface));
+            flex-shrink: 0;
+        }
+
+        .gmo-trash-nav-icon mat-icon.gmo-manual-before::before {
+            content: attr(fonticon);
+        }
+
+        .gmo-trash-nav-icon svg {
+            width: 20px;
+            height: 20px;
+            fill: currentColor;
+        }
+
+        .gmo-trash-nav-label {
+            flex: 1;
+            min-width: 0;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            color: var(--lumi-sys-color--on-surface, var(--gmo-lumi-on-surface));
+        }
+
+        .gmo-trash-nav-badge {
+            font-family: "Google Sans Flex", "Google Sans", "Helvetica Neue", sans-serif;
+            font-size: 0.75rem;
+            font-weight: 500;
+            line-height: 1rem;
+            color: var(--gmo-lumi-on-surface-var);
+            background-color: var(--gmo-lumi-on-surface-low);
+            padding: 1px 7px;
+            border-radius: var(--gem-sys-shape--corner-full, 9999px);
+            flex-shrink: 0;
+            display: none;
+        }
+
+        .gmo-trash-nav-badge.gmo-has-count {
+            display: inline-flex;
+            align-items: center;
+        }
+
+        #gmo-trash-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 10001;
+            background: rgba(0, 0, 0, 0.32);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            box-sizing: border-box;
+            font-family: "Google Sans Flex", "Google Sans", "Helvetica Neue", sans-serif;
+        }
+
+        #gmo-trash-backdrop.gmo-open {
+            display: flex;
+        }
+
+        #gmo-trash-panel {
+            width: 100%;
+            max-width: min(496px, calc(100vw - 32px));
+            max-height: min(76vh, 640px);
+            background-color: var(--gmo-lumi-surface);
+            color: var(--gmo-lumi-on-surface);
+            border: none;
+            border-radius: var(--gem-sys-shape--corner-extra-large-increased, 32px);
+            box-shadow: var(--gmo-shadow);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-sizing: border-box;
+            animation: gmo-dialog-enter 0.18s cubic-bezier(0.2, 0, 0, 1) both;
+        }
+
+        .gmo-trash-subbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 0 20px 12px 24px;
+            flex-shrink: 0;
+        }
+
+        .gmo-trash-note {
+            font-size: 0.75rem;
+            line-height: 1rem;
+            color: var(--gmo-lumi-on-surface-var);
+        }
+
+        .gmo-trash-empty-all {
+            height: 28px;
+            padding: 0 10px;
+            border: none;
+            border-radius: var(--gem-sys-shape--corner-full, 9999px);
+            background: transparent;
+            color: var(--gmo-danger);
+            font-family: "Google Sans Flex", "Google Sans Text", "Google Sans", sans-serif;
+            font-size: 0.75rem;
+            font-weight: 500;
+            cursor: pointer;
+            white-space: nowrap;
+            flex-shrink: 0;
+            transition: background-color 0.14s ease;
+        }
+
+        .gmo-trash-empty-all:hover {
+            background-color: color-mix(in srgb, var(--gmo-danger) 12%, transparent);
+        }
+
+        .gmo-trash-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 10px 10px 14px;
+            border-radius: var(--gem-sys-shape--corner-large, 16px);
+            background-color: var(--gmo-lumi-surface-dim);
+            box-sizing: border-box;
+        }
+
+        .gmo-trash-row-info {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .gmo-trash-row-title {
+            color: var(--gmo-lumi-on-surface);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .gmo-trash-row-ttl {
+            font-size: 0.75rem;
+            line-height: 1rem;
+            color: var(--gmo-lumi-on-surface-var);
+        }
+
+        .gmo-trash-row-ttl.gmo-ttl-urgent {
+            color: var(--gmo-danger);
+        }
+
+        .gmo-trash-row-actions {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            flex-shrink: 0;
+        }
+
+        .gmo-trash-act-btn {
+            height: 30px;
+            padding: 0 10px;
+            border: none;
+            border-radius: var(--gem-sys-shape--corner-full, 9999px);
+            background: transparent;
+            color: var(--gmo-lumi-on-surface);
+            font-family: "Google Sans Flex", "Google Sans Text", "Google Sans", sans-serif;
+            font-size: 0.75rem;
+            font-weight: 500;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            transition: background-color 0.12s ease, opacity 0.12s ease;
+        }
+
+        .gmo-trash-act-btn:hover:not(:disabled) {
+            background-color: var(--gmo-lumi-hover);
+        }
+
+        .gmo-trash-act-btn:disabled {
+            opacity: 0.45;
+            cursor: default;
+            pointer-events: none;
+        }
+
+        .gmo-trash-act-btn.gmo-trash-act-danger {
+            color: var(--gmo-danger);
+        }
+
+        .gmo-trash-act-btn.gmo-trash-act-danger:hover:not(:disabled) {
+            background-color: color-mix(in srgb, var(--gmo-danger) 12%, transparent);
+        }
+
+        .gmo-trash-act-btn svg {
+            width: 15px;
+            height: 15px;
+            fill: currentColor;
+            flex-shrink: 0;
+        }
+
+        #gmo-toast {
+            position: fixed;
+            left: 50%;
+            bottom: 24px;
+            transform: translateX(-50%) translateY(16px);
+            z-index: 10002;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 8px 10px 8px 16px;
+            border-radius: var(--gem-sys-shape--corner-full, 9999px);
+            background-color: var(--gmo-lumi-surface);
+            color: var(--gmo-lumi-on-surface);
+            box-shadow: var(--gmo-shadow);
+            border: 1px solid var(--gmo-lumi-on-surface-low);
+            font-family: "Google Sans Flex", "Google Sans", "Helvetica Neue", sans-serif;
+            font-size: 0.8125rem;
+            line-height: 1.0625rem;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.16s ease, transform 0.16s cubic-bezier(0.2, 0, 0, 1);
+        }
+
+        #gmo-toast.gmo-open {
+            opacity: 1;
+            pointer-events: auto;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        .gmo-toast-undo {
+            height: 28px;
+            padding: 0 10px;
+            border: none;
+            border-radius: var(--gem-sys-shape--corner-full, 9999px);
+            background: transparent;
+            color: var(--gmo-accent);
+            font-family: "Google Sans Flex", "Google Sans Text", "Google Sans", sans-serif;
+            font-size: 0.8125rem;
+            font-weight: 500;
+            cursor: pointer;
+        }
+
+        .gmo-toast-undo:hover {
+            background-color: var(--gmo-lumi-hover);
+        }
     `);
 
     /* =========================================================================
@@ -1974,7 +2288,8 @@
         check: 'M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
         warning: 'M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z',
         archive: 'M20.54 5.23l-1.39-1.68C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.16.55L3.46 5.23C3.17 5.57 3 6.02 3 6.5V19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.48-.17-.93-.46-1.27zM12 17.5L6.5 12H10v-2h4v2h3.5L12 17.5zM5.12 5l.81-1h12l.94 1H5.12z',
-        unarchive: 'M20.54 5.23l-1.39-1.68C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.16.55L3.46 5.23C3.17 5.57 3 6.02 3 6.5V19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.48-.17-.93-.46-1.27zM12 9.5l5.5 5.5H14v2h-4v-2H6.5L12 9.5zM5.12 5l.81-1h12l.94 1H5.12z'
+        unarchive: 'M20.54 5.23l-1.39-1.68C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.16.55L3.46 5.23C3.17 5.57 3 6.02 3 6.5V19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.48-.17-.93-.46-1.27zM12 9.5l5.5 5.5H14v2h-4v-2H6.5L12 9.5zM5.12 5l.81-1h12l.94 1H5.12z',
+        restore: 'M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z'
     };
 
     function normalizeHex(input, fallback = '#1a73e8') {
@@ -2092,6 +2407,15 @@
     let modalBackdropEl = null;
     let modalConfig = null;
     let archiveBackdropEl = null;
+    let trashNavItemEl = null;
+    let trashNavBadgeEl = null;
+    let trashBackdropEl = null;
+    let toastEl = null;
+    let toastTimer = null;
+    let trashedChatIds = new Set();
+    let bypassTrashInterceptForChatId = null;
+    let permanentDeleteQueueRunning = false;
+    let expiredTrashPurgedOnce = false;
     let leftSidebarResizeObserver = null;
     let observedLeftSidebar = null;
     const wiredNativeChats = new WeakSet();
@@ -2145,7 +2469,7 @@
 
     function normalizeFolderState(rawObj) {
         if (!rawObj || typeof rawObj !== 'object') {
-            return { version: 1, updatedAt: 0, sectionOpen: true, folders: [] };
+            return { version: 1, updatedAt: 0, sectionOpen: true, folders: [], trash: [] };
         }
         return {
             version: 1,
@@ -2164,7 +2488,14 @@
                         title: String(c.title || 'Chat'),
                         url: buildChatUrl(String(c.id))
                     })) : []
-            })) : []
+            })) : [],
+            trash: Array.isArray(rawObj.trash) ? rawObj.trash
+                .filter(t => t && t.id)
+                .map(t => ({
+                    id: String(t.id),
+                    title: String(t.title || 'Chat'),
+                    trashedAt: typeof t.trashedAt === 'number' && Number.isFinite(t.trashedAt) ? t.trashedAt : Date.now()
+                })) : []
         };
     }
 
@@ -2310,10 +2641,10 @@
                     localStorage.removeItem(FOLDERS_STORAGE_KEY);
                 }
             }
-            if (!raw) return { version: 1, updatedAt: 0, sectionOpen: true, folders: [] };
+            if (!raw) return { version: 1, updatedAt: 0, sectionOpen: true, folders: [], trash: [] };
             return normalizeFolderState(JSON.parse(raw));
         } catch {
-            return { version: 1, updatedAt: 0, sectionOpen: true, folders: [] };
+            return { version: 1, updatedAt: 0, sectionOpen: true, folders: [], trash: [] };
         }
     }
 
@@ -2326,10 +2657,12 @@
     }
 
     function rebuildChatIndex() {
+        trashedChatIds = new Set((folderState.trash || []).map(t => t.id));
         chatToFoldersMap = new Map();
         for (const folder of folderState.folders) {
             if (folder.archived) continue;
             for (const chat of folder.chats) {
+                if (trashedChatIds.has(chat.id)) continue;
                 let list = chatToFoldersMap.get(chat.id);
                 if (!list) {
                     list = [];
@@ -2338,6 +2671,7 @@
                 list.push(folder);
             }
         }
+        updateTrashNavBadge();
     }
 
     function persistLocalFolderState() {
@@ -2422,6 +2756,11 @@
                     id: c.id,
                     title: c.title
                 }))
+            })),
+            trash: (folderState.trash || []).map(t => ({
+                id: t.id,
+                title: t.title,
+                trashedAt: t.trashedAt
             }))
         });
     }
@@ -2471,20 +2810,24 @@
             const rawText = await cloudRequest('GET', email);
             const parsed = JSON.parse(rawText || '{}');
             const remote = normalizeFolderState(parsed);
-            const remoteIsUninitialized = remote.updatedAt === 0 && remote.folders.length === 0;
-            const localHasData = folderState.folders.length > 0;
+            const remoteIsUninitialized = remote.updatedAt === 0 && remote.folders.length === 0 && remote.trash.length === 0;
+            const localHasData = folderState.folders.length > 0 || folderState.trash.length > 0;
 
             if (remoteIsUninitialized && localHasData) {
                 // Primo sync su KV vuoto: carica sul cloud le cartelle già presenti in locale
                 if (!folderState.updatedAt) folderState.updatedAt = Date.now();
                 persistLocalFolderState();
                 await pushToCloud();
-            } else if (remote.updatedAt > folderState.updatedAt || (!localHasData && remote.folders.length > 0)) {
+            } else if (remote.updatedAt > folderState.updatedAt || (!localHasData && (remote.folders.length > 0 || remote.trash.length > 0))) {
                 // Il cloud ha una versione più recente (o il locale è vuoto)
                 folderState = remote;
                 persistLocalFolderState();
                 renderFolders();
                 refreshAllNativeDots();
+                applyTrashedNativeVisibility();
+                if (trashBackdropEl && trashBackdropEl.classList.contains('gmo-open')) {
+                    renderTrashPanel();
+                }
                 setSyncTooltip(`Cartelle • Sincronizzato (${email})`);
             } else if (folderState.updatedAt > remote.updatedAt) {
                 // Il locale ha modifiche più recenti non ancora inviate
@@ -3310,8 +3653,13 @@
         }
 
         const updateMiniState = (width) => {
-            if (!foldersSectionEl) return;
-            foldersSectionEl.classList.toggle('gmo-sidenav-mini', width > 0 && width < 150);
+            const isMini = width > 0 && width < 150;
+            if (foldersSectionEl) {
+                foldersSectionEl.classList.toggle('gmo-sidenav-mini', isMini);
+            }
+            if (trashNavItemEl) {
+                trashNavItemEl.classList.toggle('gmo-sidenav-mini', isMini);
+            }
         };
 
         if (typeof ResizeObserver === 'function') {
@@ -3518,6 +3866,12 @@
                 itemEl.addEventListener('dragend', clearDragState);
             }
 
+            // Nasconde dalla lista nativa se la chat è nel cestino
+            const isTrashed = trashedChatIds.has(info.id);
+            if (!itemEl.classList.contains('gmo-chat-deleting')) {
+                itemEl.classList.toggle('gmo-chat-trashed', isTrashed);
+            }
+
             // Aggiorna pallino colorato / arcobaleno
             updateNativeChatDot(info);
 
@@ -3543,12 +3897,20 @@
                 clearTimeout(sidebarReadyTimer);
                 sidebarReadyTimer = null;
             }
+            if (!expiredTrashPurgedOnce) {
+                expiredTrashPurgedOnce = true;
+                setTimeout(() => purgeExpiredTrash(), 1200);
+            }
         } else if (!sidebarChatsReady && !sidebarReadyTimer && sidebar.querySelector('expandable-section[storagekey="chats"]')) {
             // Se l'account ha davvero 0 chat, abilita comunque la verifica dopo un breve assestamento
             sidebarReadyTimer = setTimeout(() => {
                 sidebarReadyTimer = null;
                 sidebarChatsReady = true;
                 updateFolderChatAvailabilityUI();
+                if (!expiredTrashPurgedOnce) {
+                    expiredTrashPurgedOnce = true;
+                    purgeExpiredTrash();
+                }
             }, 1800);
         }
 
@@ -3564,6 +3926,14 @@
         for (const info of nativeChatMap.values()) {
             if (info.el && info.el.isConnected) {
                 updateNativeChatDot(info);
+            }
+        }
+    }
+
+    function applyTrashedNativeVisibility() {
+        for (const info of nativeChatMap.values()) {
+            if (info.el && info.el.isConnected && !info.el.classList.contains('gmo-chat-deleting')) {
+                info.el.classList.toggle('gmo-chat-trashed', trashedChatIds.has(info.id));
             }
         }
     }
@@ -4001,6 +4371,8 @@
                 block.classList.add('gmo-folder-collapsed');
             }
 
+            const visibleChats = folder.chats.filter(c => !trashedChatIds.has(c.id));
+
             // Bottone cartella (stesso stile dei bottoni chat, con icona cartella e sfondo colorato)
             const folderBtn = document.createElement('div');
             folderBtn.className = 'gmo-folder-btn';
@@ -4008,7 +4380,7 @@
             folderBtn.setAttribute('tabindex', '0');
             folderBtn.setAttribute('draggable', 'true');
             folderBtn.setAttribute('aria-expanded', String(!folder.collapsed));
-            folderBtn.title = `${folder.name} (${folder.chats.length})`;
+            folderBtn.title = `${folder.name} (${visibleChats.length})`;
             if (openMenuFolderId === folder.id) {
                 folderBtn.classList.add('gmo-menu-open');
             }
@@ -4138,13 +4510,13 @@
             indicator.className = 'gmo-drop-indicator';
             chatsWrap.appendChild(indicator);
 
-            if (folder.chats.length === 0) {
+            if (visibleChats.length === 0) {
                 const placeholder = document.createElement('div');
                 placeholder.className = 'gmo-folder-empty-drop';
                 placeholder.textContent = 'Trascina qui una chat';
                 chatsWrap.appendChild(placeholder);
             } else {
-                for (const chat of folder.chats) {
+                for (const chat of visibleChats) {
                     const chatRow = document.createElement('div');
                     chatRow.className = 'gmo-folder-chat-item';
                     chatRow.dataset.chatId = chat.id;
@@ -4253,8 +4625,14 @@
                 e.stopPropagation();
                 const pos = computeDropPosition(chatsWrap, e.clientY);
                 const dropIndex = typeof pos.index === 'number' ? pos.index : currentDropIdx;
+                let actualDropIndex = folder.chats.length;
+                if (dropIndex < visibleChats.length) {
+                    const targetVisibleId = visibleChats[dropIndex].id;
+                    const realIdx = folder.chats.findIndex(c => c.id === targetVisibleId);
+                    if (realIdx !== -1) actualDropIndex = realIdx;
+                }
                 clearDragState();
-                insertChatIntoFolder(folder.id, payload, dropIndex, e.ctrlKey || e.altKey);
+                insertChatIntoFolder(folder.id, payload, actualDropIndex, e.ctrlKey || e.altKey);
             });
 
             const folderContent = document.createElement('div');
@@ -4397,6 +4775,7 @@
                 closeChatFolderPicker();
                 closeFolderModal();
                 closeArchivePanel();
+                closeTrashPanel();
             }
         });
 
@@ -4709,13 +5088,25 @@
 
     function injectAddToFolderMenuItem(menuPanel) {
         if (!menuPanel || !lastContextMenuChat) return;
+
+        const targetChat = { ...lastContextMenuChat };
+        const deleteBtn = menuPanel.querySelector('button[data-test-id="delete-button"]');
+
+        // 1. Aggiorna l'etichetta del tasto Elimina nativo in "Sposta nel cestino"
+        //    (l'intercettazione click è gestita globalmente in fase capture per evitare race condition)
+        if (deleteBtn && !deleteBtn.dataset.gmoTrashLabeled && bypassTrashInterceptForChatId !== targetChat.id) {
+            deleteBtn.dataset.gmoTrashLabeled = '1';
+            const delLabel = deleteBtn.querySelector('.gem-menu-item-label') || deleteBtn.querySelector('.mat-mdc-menu-item-text span:last-child');
+            if (delLabel) {
+                delLabel.textContent = 'Sposta nel cestino';
+            }
+        }
+
         if (menuPanel.querySelector('[data-gmo-menu-item="add-to-folder"]')) return;
 
-        const deleteBtn = menuPanel.querySelector('button[data-test-id="delete-button"]');
         const templateBtn = menuPanel.querySelector('button[data-test-id="rename-button"]') || deleteBtn || menuPanel.querySelector('button[role="menuitem"]');
         if (!templateBtn || !templateBtn.parentElement) return;
 
-        const targetChat = { ...lastContextMenuChat };
         const count = (chatToFoldersMap.get(targetChat.id) || []).length;
 
         const itemBtn = templateBtn.cloneNode(true);
@@ -4781,6 +5172,20 @@
             if (e.key === 'Enter' || e.key === ' ') {
                 captureTargetChat(e.target);
             }
+        }, true);
+
+        // Intercetta in capture phase il click su Elimina dentro il menu contestuale di una chat
+        document.addEventListener('click', (e) => {
+            const delBtn = e.target && e.target.closest && e.target.closest('.conversation-actions-menu button[data-test-id="delete-button"]');
+            if (!delBtn) return;
+            if (!lastContextMenuChat || (Date.now() - lastContextMenuAt) > 15000) return;
+            if (bypassTrashInterceptForChatId === lastContextMenuChat.id) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            e.stopPropagation();
+            const targetChat = { ...lastContextMenuChat };
+            dismissNativeCdkMenu();
+            moveChatToTrash(targetChat);
         }, true);
     }
 
@@ -5148,9 +5553,11 @@
                 name.className = 'gmo-archive-card-name gds-body-s';
                 name.textContent = folder.name;
 
+                const visibleArchivedChats = folder.chats.filter(c => !trashedChatIds.has(c.id));
+
                 const meta = document.createElement('span');
                 meta.className = 'gmo-archive-card-meta';
-                meta.textContent = folder.chats.length === 1 ? '1 chat' : `${folder.chats.length} chat`;
+                meta.textContent = visibleArchivedChats.length === 1 ? '1 chat' : `${visibleArchivedChats.length} chat`;
 
                 const actions = document.createElement('div');
                 actions.className = 'gmo-archive-card-actions';
@@ -5208,13 +5615,13 @@
                 const chatsList = document.createElement('div');
                 chatsList.className = 'gmo-archive-card-chats';
 
-                if (folder.chats.length === 0) {
+                if (visibleArchivedChats.length === 0) {
                     const noChats = document.createElement('div');
                     noChats.className = 'gmo-archive-chat-empty';
                     noChats.textContent = 'Nessuna chat in questa cartella';
                     chatsList.appendChild(noChats);
                 } else {
-                    for (const chat of folder.chats) {
+                    for (const chat of visibleArchivedChats) {
                         const row = document.createElement('div');
                         row.className = 'gmo-folder-chat-item';
                         row.dataset.chatId = chat.id;
@@ -5265,6 +5672,527 @@
     }
 
     /* =========================================================================
+       CESTINO (30 GIORNI, RIPRISTINO, ELIMINAZIONE DEFINITIVA & AUTO-PURGE)
+       ========================================================================= */
+
+    function showToast(message, undoCallback = null) {
+        if (!toastEl) {
+            toastEl = document.createElement('div');
+            toastEl.id = 'gmo-toast';
+            toastEl.setAttribute('role', 'status');
+            toastEl.setAttribute('aria-live', 'polite');
+            document.body.appendChild(toastEl);
+        }
+        clearTimeout(toastTimer);
+
+        const textSpan = document.createElement('span');
+        textSpan.textContent = message;
+        const nodes = [textSpan];
+
+        if (typeof undoCallback === 'function') {
+            const undoBtn = document.createElement('button');
+            undoBtn.type = 'button';
+            undoBtn.className = 'gmo-toast-undo';
+            undoBtn.textContent = 'Annulla';
+            undoBtn.addEventListener('click', () => {
+                clearTimeout(toastTimer);
+                toastEl.classList.remove('gmo-open');
+                undoCallback();
+            });
+            nodes.push(undoBtn);
+        }
+
+        toastEl.replaceChildren(...nodes);
+        requestAnimationFrame(() => {
+            toastEl.classList.add('gmo-open');
+        });
+
+        toastTimer = setTimeout(() => {
+            if (toastEl) toastEl.classList.remove('gmo-open');
+        }, 4200);
+    }
+
+    function createTrashNavIcon() {
+        const nativeIcon = document.querySelector(
+            'mat-nav-list.top-action-list-scrollable gem-nav-list-item mat-icon.lm-icon-m'
+        );
+        if (nativeIcon) {
+            const icon = nativeIcon.cloneNode(false);
+            icon.setAttribute('data-mat-icon-name', 'delete');
+            icon.setAttribute('fonticon', 'delete');
+            requestAnimationFrame(() => {
+                const beforeContent = getComputedStyle(icon, '::before').content;
+                if (!beforeContent || beforeContent === 'none' || beforeContent === '""') {
+                    icon.classList.add('gmo-manual-before');
+                    icon.style.fontFamily = getComputedStyle(nativeIcon).fontFamily;
+                }
+            });
+            return icon;
+        }
+        return createSvg(ICON_PATHS.trash);
+    }
+
+    function updateTrashNavBadge() {
+        if (!trashNavBadgeEl) return;
+        const count = (folderState.trash || []).length;
+        trashNavBadgeEl.textContent = String(count);
+        trashNavBadgeEl.classList.toggle('gmo-has-count', count > 0);
+    }
+
+    function buildTrashNavItem() {
+        if (trashNavItemEl) return trashNavItemEl;
+
+        trashNavItemEl = document.createElement('div');
+        trashNavItemEl.id = 'gmo-trash-nav-item';
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'gmo-trash-nav-btn';
+        btn.setAttribute('aria-label', 'Cestino');
+
+        const iconWrap = document.createElement('span');
+        iconWrap.className = 'gmo-trash-nav-icon';
+        iconWrap.setAttribute('aria-hidden', 'true');
+        iconWrap.appendChild(createTrashNavIcon());
+
+        const label = document.createElement('span');
+        label.className = 'gmo-trash-nav-label gds-body-s';
+        label.textContent = 'Cestino';
+
+        trashNavBadgeEl = document.createElement('span');
+        trashNavBadgeEl.className = 'gmo-trash-nav-badge';
+
+        btn.appendChild(iconWrap);
+        btn.appendChild(label);
+        btn.appendChild(trashNavBadgeEl);
+        btn.addEventListener('click', openTrashPanel);
+
+        trashNavItemEl.appendChild(btn);
+        updateTrashNavBadge();
+        return trashNavItemEl;
+    }
+
+    function mountTrashNavButton(sidebar) {
+        if (!sidebar) return;
+        const topList = sidebar.querySelector('mat-nav-list.top-action-list-scrollable');
+        if (!topList) return;
+
+        const item = buildTrashNavItem();
+        const studentiEl = topList.querySelector('gem-nav-list-item[data-test-id="learn-side-nav-entry-button"]');
+        const refNode = studentiEl ? studentiEl.nextSibling : null;
+
+        if (item.parentElement !== topList || (studentiEl && item.previousElementSibling !== studentiEl)) {
+            if (refNode) {
+                topList.insertBefore(item, refNode);
+            } else {
+                topList.appendChild(item);
+            }
+        }
+        updateTrashNavBadge();
+    }
+
+    function formatRemainingTrashTime(trashedAt) {
+        const remainingMs = (trashedAt + TRASH_RETENTION_MS) - Date.now();
+        if (remainingMs <= 0) {
+            return { text: 'In eliminazione…', urgent: true };
+        }
+        const totalHours = Math.ceil(remainingMs / (60 * 60 * 1000));
+        if (totalHours < 1) {
+            return { text: 'Eliminazione tra meno di 1 ora', urgent: true };
+        }
+        if (totalHours < 24) {
+            return {
+                text: totalHours === 1 ? 'Eliminazione tra 1 ora' : `Eliminazione tra ${totalHours} ore`,
+                urgent: true
+            };
+        }
+        const days = Math.ceil(remainingMs / (24 * 60 * 60 * 1000));
+        return {
+            text: days === 1 ? 'Eliminazione tra 1 giorno' : `Eliminazione tra ${days} giorni`,
+            urgent: days <= 3
+        };
+    }
+
+    function moveChatToTrash(chat) {
+        if (!chat || !chat.id) return;
+        if (!Array.isArray(folderState.trash)) folderState.trash = [];
+
+        const existing = folderState.trash.find(t => t.id === chat.id);
+        if (existing) {
+            existing.title = chat.title || existing.title;
+            existing.trashedAt = Date.now();
+        } else {
+            folderState.trash.unshift({
+                id: chat.id,
+                title: chat.title || 'Chat',
+                trashedAt: Date.now()
+            });
+        }
+
+        saveFolderState();
+        renderFolders();
+        refreshAllNativeDots();
+        applyTrashedNativeVisibility();
+        if (archiveBackdropEl && archiveBackdropEl.classList.contains('gmo-open')) {
+            renderArchivePanel();
+        }
+        if (trashBackdropEl && trashBackdropEl.classList.contains('gmo-open')) {
+            renderTrashPanel();
+        }
+
+        // Se l'utente stava guardando proprio questa chat, torna a Nuova chat
+        if (activeChatId && activeChatId === chat.id) {
+            const newChatBtn = document.querySelector(
+                'a[data-test-id="new-chat-button"], [data-test-id="new-chat-button"] a, [data-test-id="new-chat-button"] button, side-nav-action-button a[href*="/app"]'
+            );
+            if (newChatBtn && typeof newChatBtn.click === 'function') {
+                newChatBtn.click();
+            } else {
+                location.href = `${getAccountPrefix()}/app`;
+            }
+        }
+
+        showToast(`"${chat.title || 'Chat'}" spostata nel cestino`, () => {
+            restoreChatFromTrash(chat.id);
+        });
+    }
+
+    function restoreChatFromTrash(chatId) {
+        if (!chatId || !Array.isArray(folderState.trash)) return;
+        const beforeLen = folderState.trash.length;
+        folderState.trash = folderState.trash.filter(t => t.id !== chatId);
+        if (folderState.trash.length === beforeLen) return;
+
+        saveFolderState();
+        renderFolders();
+        refreshAllNativeDots();
+        applyTrashedNativeVisibility();
+        if (archiveBackdropEl && archiveBackdropEl.classList.contains('gmo-open')) {
+            renderArchivePanel();
+        }
+        if (trashBackdropEl && trashBackdropEl.classList.contains('gmo-open')) {
+            renderTrashPanel();
+        }
+    }
+
+    function waitForSelector(selector, timeoutMs = 1400, predicate = null) {
+        return new Promise((resolve) => {
+            const start = Date.now();
+            const tick = () => {
+                const els = document.querySelectorAll(selector);
+                for (const el of els) {
+                    if (!predicate || predicate(el)) {
+                        resolve(el);
+                        return;
+                    }
+                }
+                if (Date.now() - start >= timeoutMs) {
+                    resolve(null);
+                    return;
+                }
+                setTimeout(tick, 40);
+            };
+            tick();
+        });
+    }
+
+    async function triggerNativeGeminiDelete(chatId) {
+        const convEl = document.querySelector(`gem-nav-list-item[data-conversation-id="c_${CSS.escape(chatId)}"]`);
+        if (!convEl) return false;
+
+        let wasChatsCollapsed = false;
+        const chatsSec = document.querySelector('expandable-section[storagekey="chats"]');
+        const chatsToggle = chatsSec && chatsSec.querySelector('button.expandable-section-header');
+
+        bypassTrashInterceptForChatId = chatId;
+        document.body.classList.add('gmo-silent-delete');
+
+        try {
+            // Se 'Tutte' è chiusa, i bottoni azioni non sono montati: la apre temporaneamente
+            if (chatsSec && !chatsSec.classList.contains('expanded') && chatsToggle) {
+                wasChatsCollapsed = true;
+                chatsToggle.click();
+                await waitForSelector(`gem-nav-list-item[data-conversation-id="c_${CSS.escape(chatId)}"] [data-test-id="actions-menu-button"] button`, 1200);
+            }
+
+            const freshConv = document.querySelector(`gem-nav-list-item[data-conversation-id="c_${CSS.escape(chatId)}"]`) || convEl;
+            const actionsBtn = freshConv.querySelector('gem-icon-button[data-test-id="actions-menu-button"] button, [data-test-id="actions-menu-button"] button');
+            if (!actionsBtn) return false;
+
+            freshConv.classList.remove('gmo-chat-trashed');
+            freshConv.classList.add('gmo-chat-deleting');
+
+            actionsBtn.click();
+
+            const delMenuBtn = await waitForSelector('.cdk-overlay-container .conversation-actions-menu button[data-test-id="delete-button"]', 1400);
+            if (!delMenuBtn) {
+                dismissNativeCdkMenu();
+                return false;
+            }
+            delMenuBtn.click();
+
+            const confirmBtn = await waitForSelector(
+                '.cdk-overlay-container message-dialog mat-dialog-actions button',
+                1600,
+                (b) => /^(elimina|delete)$/i.test(b.textContent.trim())
+            );
+            if (!confirmBtn) {
+                dismissNativeCdkMenu();
+                return false;
+            }
+            confirmBtn.click();
+
+            await new Promise(r => setTimeout(r, 220));
+            return true;
+        } finally {
+            const stillEl = document.querySelector(`gem-nav-list-item[data-conversation-id="c_${CSS.escape(chatId)}"]`);
+            if (stillEl) {
+                stillEl.classList.remove('gmo-chat-deleting');
+            }
+            if (wasChatsCollapsed && chatsToggle && chatsSec && chatsSec.classList.contains('expanded')) {
+                chatsToggle.click();
+            }
+            bypassTrashInterceptForChatId = null;
+            document.body.classList.remove('gmo-silent-delete');
+        }
+    }
+
+    async function permanentlyDeleteChat(chatId) {
+        if (!chatId) return;
+        await triggerNativeGeminiDelete(chatId);
+
+        // Rimuove definitivamente sia dal cestino sia da tutte le cartelle
+        folderState.trash = (folderState.trash || []).filter(t => t.id !== chatId);
+        for (const folder of folderState.folders) {
+            folder.chats = folder.chats.filter(c => c.id !== chatId);
+        }
+
+        saveFolderState();
+        renderFolders();
+        refreshAllNativeDots();
+        applyTrashedNativeVisibility();
+        if (archiveBackdropEl && archiveBackdropEl.classList.contains('gmo-open')) {
+            renderArchivePanel();
+        }
+        if (trashBackdropEl && trashBackdropEl.classList.contains('gmo-open')) {
+            renderTrashPanel();
+        }
+    }
+
+    async function purgeExpiredTrash() {
+        if (permanentDeleteQueueRunning) return;
+        const now = Date.now();
+        const expired = (folderState.trash || []).filter(t => (now - t.trashedAt) >= TRASH_RETENTION_MS);
+        if (expired.length === 0) return;
+
+        permanentDeleteQueueRunning = true;
+        try {
+            for (const item of expired) {
+                await permanentlyDeleteChat(item.id);
+            }
+        } finally {
+            permanentDeleteQueueRunning = false;
+        }
+    }
+
+    function ensureTrashPanelEl() {
+        if (trashBackdropEl) return trashBackdropEl;
+
+        trashBackdropEl = document.createElement('div');
+        trashBackdropEl.id = 'gmo-trash-backdrop';
+        trashBackdropEl.addEventListener('click', (e) => {
+            if (e.target === trashBackdropEl) {
+                closeTrashPanel();
+            }
+        });
+
+        const panel = document.createElement('div');
+        panel.id = 'gmo-trash-panel';
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-modal', 'true');
+        panel.setAttribute('aria-label', 'Cestino');
+        trashBackdropEl.appendChild(panel);
+
+        document.body.appendChild(trashBackdropEl);
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && trashBackdropEl.classList.contains('gmo-open')) {
+                closeTrashPanel();
+            }
+        });
+
+        return trashBackdropEl;
+    }
+
+    function closeTrashPanel() {
+        if (!trashBackdropEl) return;
+        trashBackdropEl.classList.remove('gmo-open');
+    }
+
+    function openTrashPanel() {
+        closeFolderOptionsMenu();
+        closeChatFolderPicker();
+        closeArchivePanel();
+        ensureTrashPanelEl();
+        renderTrashPanel();
+        trashBackdropEl.classList.add('gmo-open');
+        purgeExpiredTrash();
+    }
+
+    function renderTrashPanel() {
+        if (!trashBackdropEl) return;
+        const panel = trashBackdropEl.firstElementChild;
+        const items = folderState.trash || [];
+
+        const header = document.createElement('div');
+        header.className = 'gmo-archive-header';
+        header.appendChild(createSvg(ICON_PATHS.trash, 'gmo-archive-header-icon'));
+
+        const title = document.createElement('h2');
+        title.className = 'gmo-archive-title gds-title-l';
+        title.textContent = 'Cestino';
+
+        const count = document.createElement('span');
+        count.className = 'gmo-archive-count';
+        count.textContent = String(items.length);
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'gmo-archive-close';
+        closeBtn.title = 'Chiudi';
+        closeBtn.setAttribute('aria-label', 'Chiudi');
+        closeBtn.appendChild(createSvg(ICON_PATHS.close));
+        closeBtn.addEventListener('click', closeTrashPanel);
+
+        header.appendChild(title);
+        header.appendChild(count);
+        header.appendChild(closeBtn);
+
+        const subbar = document.createElement('div');
+        subbar.className = 'gmo-trash-subbar';
+
+        const note = document.createElement('span');
+        note.className = 'gmo-trash-note';
+        note.textContent = `Le chat vengono eliminate definitivamente dopo ${TRASH_RETENTION_DAYS} giorni.`;
+        subbar.appendChild(note);
+
+        if (items.length > 0) {
+            const emptyAllBtn = document.createElement('button');
+            emptyAllBtn.type = 'button';
+            emptyAllBtn.className = 'gmo-trash-empty-all';
+            emptyAllBtn.textContent = 'Svuota cestino';
+            emptyAllBtn.addEventListener('click', async () => {
+                if (permanentDeleteQueueRunning) return;
+                if (!window.confirm(`Eliminare definitivamente tutte le ${items.length} chat nel cestino?\nQuesta azione non può essere annullata.`)) {
+                    return;
+                }
+                emptyAllBtn.disabled = true;
+                emptyAllBtn.textContent = 'Eliminazione…';
+                permanentDeleteQueueRunning = true;
+                try {
+                    const snapshot = [...(folderState.trash || [])];
+                    for (const entry of snapshot) {
+                        await permanentlyDeleteChat(entry.id);
+                    }
+                } finally {
+                    permanentDeleteQueueRunning = false;
+                    renderTrashPanel();
+                }
+            });
+            subbar.appendChild(emptyAllBtn);
+        }
+
+        const body = document.createElement('div');
+        body.className = 'gmo-archive-body';
+
+        if (items.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'gmo-archive-empty';
+            empty.appendChild(createSvg(ICON_PATHS.trash));
+            const emptyTitle = document.createElement('div');
+            emptyTitle.className = 'gmo-archive-empty-title';
+            emptyTitle.textContent = 'Il cestino è vuoto';
+            const emptySub = document.createElement('div');
+            emptySub.className = 'gmo-archive-empty-sub';
+            emptySub.textContent = 'Le chat eliminate dalla lista vengono conservate qui per 30 giorni prima di essere rimosse definitivamente.';
+            empty.appendChild(emptyTitle);
+            empty.appendChild(emptySub);
+            body.appendChild(empty);
+        } else {
+            for (const item of items) {
+                const row = document.createElement('div');
+                row.className = 'gmo-trash-row';
+
+                const info = document.createElement('div');
+                info.className = 'gmo-trash-row-info';
+
+                const rowTitle = document.createElement('span');
+                rowTitle.className = 'gmo-trash-row-title gds-body-s';
+                rowTitle.textContent = item.title || 'Chat';
+                rowTitle.title = item.title || 'Chat';
+
+                const ttl = formatRemainingTrashTime(item.trashedAt);
+                const rowTtl = document.createElement('span');
+                rowTtl.className = 'gmo-trash-row-ttl' + (ttl.urgent ? ' gmo-ttl-urgent' : '');
+                rowTtl.textContent = ttl.text;
+
+                info.appendChild(rowTitle);
+                info.appendChild(rowTtl);
+
+                const actions = document.createElement('div');
+                actions.className = 'gmo-trash-row-actions';
+
+                const restoreBtn = document.createElement('button');
+                restoreBtn.type = 'button';
+                restoreBtn.className = 'gmo-trash-act-btn';
+                restoreBtn.title = 'Ripristina chat';
+                restoreBtn.appendChild(createSvg(ICON_PATHS.restore));
+                const restoreLabel = document.createElement('span');
+                restoreLabel.textContent = 'Ripristina';
+                restoreBtn.appendChild(restoreLabel);
+                restoreBtn.addEventListener('click', () => {
+                    restoreChatFromTrash(item.id);
+                });
+
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'gmo-trash-act-btn gmo-trash-act-danger';
+                delBtn.title = 'Elimina definitivamente';
+                delBtn.appendChild(createSvg(ICON_PATHS.trash));
+                const delLabel = document.createElement('span');
+                delLabel.textContent = 'Elimina';
+                delBtn.appendChild(delLabel);
+                delBtn.addEventListener('click', async () => {
+                    if (permanentDeleteQueueRunning) return;
+                    if (!window.confirm(`Eliminare definitivamente "${item.title || 'Chat'}"?\nQuesta azione non può essere annullata.`)) {
+                        return;
+                    }
+                    delBtn.disabled = true;
+                    restoreBtn.disabled = true;
+                    permanentDeleteQueueRunning = true;
+                    try {
+                        await permanentlyDeleteChat(item.id);
+                    } finally {
+                        permanentDeleteQueueRunning = false;
+                        if (trashBackdropEl && trashBackdropEl.classList.contains('gmo-open')) {
+                            renderTrashPanel();
+                        }
+                    }
+                });
+
+                actions.appendChild(restoreBtn);
+                actions.appendChild(delBtn);
+
+                row.appendChild(info);
+                row.appendChild(actions);
+                body.appendChild(row);
+            }
+        }
+
+        panel.replaceChildren(header, subbar, body);
+    }
+
+    /* =========================================================================
        MONTAGGIO E SINCRONIZZAZIONE SIDEBAR SINISTRA
        ========================================================================= */
 
@@ -5287,6 +6215,7 @@
         }
 
         attachSidebarResizeWatcher(sidebar);
+        mountTrashNavButton(sidebar);
 
         const section = buildFoldersSection();
         const point = findFoldersInsertionPoint(sidebar);
@@ -5338,15 +6267,18 @@
         if (
             el.id === 'gmo-sidebar' ||
             el.id === 'gmo-folders-section' ||
+            el.id === 'gmo-trash-nav-item' ||
             el.id === 'gmo-popup-backdrop' ||
             el.id === 'gmo-folder-menu' ||
             el.id === 'gmo-chat-folder-picker' ||
             el.id === 'gmo-folder-modal-backdrop' ||
-            el.id === 'gmo-archive-backdrop'
+            el.id === 'gmo-archive-backdrop' ||
+            el.id === 'gmo-trash-backdrop' ||
+            el.id === 'gmo-toast'
         ) {
             return true;
         }
-        if (el.closest('#gmo-sidebar, #gmo-folders-section, #gmo-popup-backdrop, #gmo-folder-menu, #gmo-chat-folder-picker, #gmo-folder-modal-backdrop, #gmo-archive-backdrop, .cdk-overlay-container')) {
+        if (el.closest('#gmo-sidebar, #gmo-folders-section, #gmo-trash-nav-item, #gmo-popup-backdrop, #gmo-folder-menu, #gmo-chat-folder-picker, #gmo-folder-modal-backdrop, #gmo-archive-backdrop, #gmo-trash-backdrop, #gmo-toast, .cdk-overlay-container')) {
             return true;
         }
         return false;
@@ -5355,12 +6287,12 @@
     function isOnlyOwnDotMutation(mutation) {
         if (mutation.addedNodes.length === 0 && mutation.removedNodes.length === 0) return false;
         for (const n of mutation.addedNodes) {
-            if (n.nodeType !== 1 || (!n.classList.contains('gmo-chat-dot') && n.id !== 'gmo-folders-section')) {
+            if (n.nodeType !== 1 || (!n.classList.contains('gmo-chat-dot') && n.id !== 'gmo-folders-section' && n.id !== 'gmo-trash-nav-item')) {
                 return false;
             }
         }
         for (const n of mutation.removedNodes) {
-            if (n.nodeType !== 1 || (!n.classList.contains('gmo-chat-dot') && n.id !== 'gmo-folders-section')) {
+            if (n.nodeType !== 1 || (!n.classList.contains('gmo-chat-dot') && n.id !== 'gmo-folders-section' && n.id !== 'gmo-trash-nav-item')) {
                 return false;
             }
         }
@@ -5479,13 +6411,20 @@
             pullFromCloud(false);
         });
 
-        // Sincronizza le cartelle tra più schede di Gemini aperte contemporaneamente
+        // Sincronizza le cartelle e il cestino tra più schede di Gemini aperte contemporaneamente
         window.addEventListener('storage', (e) => {
             if (e.key === getFoldersStorageKey() || e.key === FOLDERS_STORAGE_KEY) {
                 folderState = loadFolderState();
                 rebuildChatIndex();
                 renderFolders();
                 refreshAllNativeDots();
+                applyTrashedNativeVisibility();
+                if (archiveBackdropEl && archiveBackdropEl.classList.contains('gmo-open')) {
+                    renderArchivePanel();
+                }
+                if (trashBackdropEl && trashBackdropEl.classList.contains('gmo-open')) {
+                    renderTrashPanel();
+                }
             }
         });
     }
