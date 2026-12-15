@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gemini - Indice Messaggi & Cartelle
 // @namespace    https://gemini.google.com/
-// @version      2.9.0
+// @version      2.11.9
 // @description  Aggiunge una sidebar chiudibile a destra con l'indice dei prompt, comprime le risposte e aggiunge Cartelle colorate, Cestino 30gg e sync cloud nella sidebar sinistra di Gemini
 // @icon         https://www.gstatic.com/lamda/images/gemini_sparkle_aurora_33f86dc0c0257da337c63.svg
 // @match        https://gemini.google.com/*
@@ -521,6 +521,10 @@
             width: 12px;
             height: 12px;
             fill: currentColor;
+        }
+
+        .gmo-resp-rail-label {
+            display: none;
         }
 
         /* Ottimizzato: classe applicata via JS al posto di :has(> table) */
@@ -1152,9 +1156,10 @@
         #gmo-popup-backdrop {
             position: fixed;
             inset: 0;
-            z-index: 9999;
+            z-index: 10050;
             background: transparent;
             display: none;
+            touch-action: none;
         }
 
         #gmo-popup-backdrop.gmo-open {
@@ -1163,7 +1168,7 @@
 
         #gmo-folder-menu {
             position: fixed;
-            z-index: 10000;
+            z-index: 10051;
             inline-size: 15rem;
             padding: var(--gem-sys-spacing--s, 8px);
             border-radius: var(--gem-sys-shape--corner-large-increased, 20px);
@@ -1278,7 +1283,7 @@
 
         #gmo-chat-folder-picker {
             position: fixed;
-            z-index: 10000;
+            z-index: 10051;
             inline-size: 15.5rem;
             padding: var(--gem-sys-spacing--s, 8px);
             border-radius: var(--gem-sys-shape--corner-large-increased, 20px);
@@ -1430,7 +1435,7 @@
         #gmo-folder-modal-backdrop {
             position: fixed;
             inset: 0;
-            z-index: 10001;
+            z-index: 10060;
             background: rgba(0, 0, 0, 0.32);
             display: none;
             align-items: center;
@@ -1692,7 +1697,7 @@
         #gmo-archive-backdrop {
             position: fixed;
             inset: 0;
-            z-index: 10001;
+            z-index: 10060;
             background: rgba(0, 0, 0, 0.32);
             display: none;
             align-items: center;
@@ -2026,7 +2031,7 @@
         #gmo-trash-backdrop {
             position: fixed;
             inset: 0;
-            z-index: 10001;
+            z-index: 10060;
             background: rgba(0, 0, 0, 0.32);
             display: none;
             align-items: center;
@@ -2180,7 +2185,7 @@
             left: 50%;
             bottom: 24px;
             transform: translateX(-50%) translateY(16px);
-            z-index: 10002;
+            z-index: 10070;
             display: flex;
             align-items: center;
             gap: 12px;
@@ -2219,6 +2224,510 @@
 
         .gmo-toast-undo:hover {
             background-color: var(--gmo-lumi-hover);
+        }
+
+        /* Elementi solo-mobile: nascosti completamente su desktop (>= 960px) */
+        #gmo-mobile-open-btn,
+        #gmo-mobile-drawer-backdrop {
+            display: none !important;
+        }
+
+        /* =========================================================
+           ADATTAMENTI MOBILE (< 960px — nessuna modifica su desktop)
+           ========================================================= */
+
+        @media screen and (max-width: 959px) {
+            /* 1. Sidebar destra: completamente nascosta da chiusa, drawer flottante da aperta */
+            body.gmo-visible,
+            body.gmo-visible.gmo-collapsed {
+                --gmo-current-width: 0px !important;
+            }
+
+            chat-app {
+                width: 100% !important;
+                max-width: 100% !important;
+                transition: none !important;
+            }
+
+            #gmo-mobile-drawer-backdrop {
+                position: fixed;
+                inset: 0;
+                z-index: 1099;
+                background: rgba(0, 0, 0, 0.32);
+                opacity: 0;
+                pointer-events: none;
+                transition: opacity 0.22s cubic-bezier(0.2, 0, 0, 1);
+            }
+
+            body.gmo-visible #gmo-mobile-drawer-backdrop {
+                display: block !important;
+            }
+
+            body.gmo-visible:not(.gmo-collapsed) #gmo-mobile-drawer-backdrop {
+                opacity: 1;
+                pointer-events: auto;
+            }
+
+            #gmo-sidebar {
+                width: min(304px, 84vw) !important;
+                z-index: 1100;
+                border-left: none;
+                background-color: var(--gmo-lumi-surface);
+                box-shadow: var(--gmo-shadow);
+                transform: translateX(0);
+                visibility: visible;
+                transition: transform 0.24s cubic-bezier(0.2, 0, 0, 1), visibility 0.24s;
+            }
+
+            body.gmo-collapsed #gmo-sidebar {
+                transform: translateX(100%);
+                visibility: hidden;
+                pointer-events: none;
+            }
+
+            body.gmo-collapsed #gmo-title,
+            body.gmo-collapsed #gmo-count,
+            body.gmo-collapsed #gmo-list,
+            body.gmo-collapsed #gmo-footer {
+                opacity: 1;
+                visibility: inherit;
+                pointer-events: inherit;
+            }
+
+            body.gmo-visible #gmo-mobile-open-btn {
+                display: inline-flex !important;
+                align-items: center;
+                justify-content: center;
+                width: 36px;
+                height: 36px;
+                min-width: 36px;
+                padding: 0;
+                margin: 0;
+                border: none;
+                border-radius: 9999px;
+                background: transparent;
+                color: var(--lumi-sys-color--on-surface, var(--gmo-lumi-on-surface));
+                cursor: pointer;
+                flex-shrink: 0;
+                transition: background-color 0.14s ease;
+            }
+
+            body.gmo-visible #gmo-mobile-open-btn:hover,
+            body.gmo-visible #gmo-mobile-open-btn:active {
+                background-color: var(--gmo-lumi-hover);
+            }
+
+            body.gmo-visible #gmo-mobile-open-btn.gmo-mobile-btn-fallback {
+                position: fixed;
+                top: 14px;
+                right: 84px;
+                z-index: 950;
+            }
+
+            #gmo-mobile-open-btn mat-icon {
+                font-size: 24px !important;
+                width: 24px !important;
+                height: 24px !important;
+                line-height: 24px !important;
+            }
+
+            #gmo-mobile-open-btn mat-icon.gmo-manual-before::before {
+                content: attr(fonticon);
+            }
+
+            /* Nasconde il banner "Scarica l'app" nel drawer mobile */
+            .mavatar-signed-in-get-app-button-container {
+                display: none !important;
+            }
+
+            /* 2. Pulsante Cestino nel drawer mobile: 44px, 16px padding, icona 28px, testo 17px (.gds-body-l) */
+            #gmo-trash-nav-item {
+                height: 44px;
+            }
+
+            .gmo-trash-nav-btn {
+                height: 44px;
+                min-height: 44px;
+                padding: 0 16px;
+            }
+
+            .gmo-trash-nav-icon {
+                width: 24px;
+                height: 24px;
+                margin-inline-end: 12px;
+            }
+
+            .gmo-trash-nav-icon mat-icon {
+                font-size: 28px !important;
+                width: 28px !important;
+                height: 28px !important;
+                line-height: 28px !important;
+                font-weight: 260 !important;
+                font-variation-settings: "FILL" 0, "wght" 260, "GRAD" 0, "opsz" 28, "ROND" 100 !important;
+            }
+
+            .gmo-trash-nav-icon svg {
+                width: 24px;
+                height: 24px;
+            }
+
+            .gmo-trash-nav-label {
+                font-size: 1.0625rem !important;
+                line-height: 1.5rem !important;
+            }
+
+            .gmo-trash-nav-badge {
+                font-size: 0.8125rem;
+                padding: 2px 8px;
+            }
+
+            /* 3. Sezione 'Cartelle' su mobile: header 44px, testo 17px (.gds-body-l), chevron 24px sempre visibile */
+            .gmo-sec-header {
+                height: 44px;
+            }
+
+            .gmo-sec-toggle {
+                height: 44px;
+                padding-inline-start: 16px;
+            }
+
+            .gmo-sec-title {
+                font-size: 1.0625rem !important;
+                line-height: 1.5rem !important;
+            }
+
+            .gmo-sec-chevron-icon {
+                width: 24px;
+                height: 24px;
+                opacity: 1 !important;
+            }
+
+            .gmo-sec-chevron-icon mat-icon {
+                font-size: 24px !important;
+                width: 24px !important;
+                height: 24px !important;
+                line-height: 24px !important;
+                font-weight: 300 !important;
+                font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 24, "ROND" 100 !important;
+            }
+
+            .gmo-sec-actions {
+                gap: 4px;
+                margin-inline-end: 8px;
+            }
+
+            .gmo-sec-icon-btn,
+            .gmo-sec-add-btn {
+                width: 36px;
+                height: 36px;
+                margin-inline-end: 0;
+            }
+
+            .gmo-sec-icon-btn svg {
+                width: 20px;
+                height: 20px;
+            }
+
+            .gmo-sec-add-btn svg {
+                width: 22px;
+                height: 22px;
+            }
+
+            /* 4. Pillole cartelle e chat nelle cartelle su mobile: 44px, testo 17px, padding destro 8px come le chat native */
+            .gmo-folders-body {
+                padding: 0 8px 0 0 !important;
+                gap: 4px;
+            }
+
+            .gmo-folders-empty {
+                height: 44px;
+                padding: 0 16px;
+                font-size: 0.9375rem;
+            }
+
+            .gmo-folder-btn {
+                height: 44px;
+                min-height: 44px;
+                padding: 0 16px;
+                gap: 12px;
+            }
+
+            .gmo-folder-icon {
+                width: 20px;
+                height: 20px;
+            }
+
+            .gmo-folder-name {
+                font-size: 1.0625rem !important;
+                line-height: 1.5rem !important;
+            }
+
+            /* Su touch non esiste hover: mantieni sempre accessibili freccia e ⋮ */
+            .gmo-folder-actions {
+                opacity: 1;
+                pointer-events: auto;
+                padding: 0 6px 0 18px;
+                gap: 2px;
+            }
+
+            .gmo-folder-act-btn {
+                width: 32px;
+                height: 32px;
+            }
+
+            .gmo-folder-act-btn svg {
+                width: 20px;
+                height: 20px;
+            }
+
+            .gmo-folder-chats {
+                margin: 2px 0 10px 16px;
+                padding: 0 0 0 8px;
+            }
+
+            .gmo-folder-empty-drop {
+                height: 36px;
+                padding: 0 12px;
+                font-size: 0.875rem;
+            }
+
+            .gmo-folder-chat-item {
+                height: 44px !important;
+                min-height: 44px !important;
+                padding: 0 16px !important;
+            }
+
+            .gmo-folder-chat-title {
+                font-size: 1.0625rem !important;
+                line-height: 1.5rem !important;
+            }
+
+            .gmo-folder-chat-warn {
+                width: 18px;
+                height: 18px;
+                min-width: 18px;
+                margin-right: 8px;
+            }
+
+            .gmo-folder-chat-warn svg {
+                width: 18px;
+                height: 18px;
+            }
+
+            .gmo-chat-dot {
+                width: 9px !important;
+                height: 9px !important;
+                min-width: 9px !important;
+                margin: 0 8px 0 0 !important;
+            }
+
+            /* 5. Risposta del modello compressa e spaziatura tra messaggi su mobile */
+            .chat-history.lm {
+                gap: 48px !important;
+            }
+
+            .gmo-resp-managed.gmo-resp-collapsed {
+                width: calc(100% - 24px) !important;
+                max-width: calc(100% - 24px) !important;
+                margin: 6px 12px 8px 12px !important;
+                padding: 10px 0 0 0 !important;
+                max-height: 116px !important;
+                min-height: 0 !important;
+                border-radius: 16px;
+            }
+
+            /* Compensa il margine 12px del box compresso così il testo (<p> con padding 24px) resta esattamente a 24px..366px senza spostarsi all'espansione */
+            .gmo-resp-managed.gmo-resp-collapsed > :not(.gmo-resp-rail):not(.gmo-resp-expand-overlay) {
+                margin-inline: -12px !important;
+            }
+
+            .gmo-resp-managed.gmo-resp-collapsed > .gmo-resp-expand-overlay {
+                padding-bottom: 6px;
+                border-radius: 16px;
+            }
+
+            .gmo-resp-managed.gmo-resp-collapsed .response-container,
+            .gmo-resp-managed.gmo-resp-collapsed .presented-response-container,
+            .gmo-resp-managed.gmo-resp-collapsed message-content {
+                margin-bottom: 0 !important;
+                padding-bottom: 0 !important;
+            }
+
+            /* Su mobile sostituisce la barra verticale laterale con un pill flottante sticky "Comprimi" in basso a destra (sopra la barra input) */
+            .gmo-resp-managed:not(.gmo-resp-collapsed):not(.gmo-resp-pending) {
+                padding-bottom: 52px;
+            }
+
+            .gmo-resp-rail,
+            .gmo-resp-managed.gmo-has-table > .gmo-resp-rail {
+                left: auto;
+                right: 12px;
+                top: 8px;
+                bottom: 4px;
+                width: auto;
+                justify-content: flex-end;
+                align-items: flex-end;
+                pointer-events: none;
+            }
+
+            .gmo-resp-rail::before {
+                display: none;
+            }
+
+            .gmo-resp-managed.gmo-has-table:not(.gmo-resp-collapsed) table-block,
+            .gmo-resp-managed.gmo-has-table:not(.gmo-resp-collapsed) .gmo-table-wrap {
+                padding-left: 0;
+            }
+
+            .gmo-resp-rail .gmo-resp-rail-badge {
+                position: sticky;
+                top: auto;
+                bottom: var(--gmo-mobile-sticky-bottom, 68px);
+                width: auto;
+                height: 40px;
+                margin-top: 0;
+                padding: 0 16px;
+                border-radius: 9999px;
+                background: var(--gmo-lumi-surface);
+                border: 1px solid transparent;
+                color: var(--gmo-lumi-on-surface);
+                font-family: "Google Sans Flex", "Google Sans Text", "Google Sans", Roboto, sans-serif;
+                font-size: 0.9375rem;
+                font-weight: 500;
+                line-height: 1;
+                white-space: nowrap;
+                box-shadow: 0 0 20px rgba(0, 0, 0, 0.4);
+                opacity: 1;
+                transform: none;
+                pointer-events: auto;
+                cursor: pointer;
+                transition: background-color 0.14s ease, transform 0.12s ease;
+            }
+
+            .gmo-resp-rail .gmo-resp-rail-badge:active {
+                transform: scale(0.95);
+                background: var(--gmo-lumi-hover);
+            }
+
+            .gmo-resp-rail .gmo-resp-rail-badge svg {
+                display: none;
+            }
+
+            .gmo-resp-rail .gmo-resp-rail-label {
+                display: inline;
+            }
+
+            /* 6. Menu contestuali cartelle e picker cartelle su mobile: dimensioni native touch (44px, 16px, icone 24px) */
+            #gmo-folder-menu,
+            #gmo-chat-folder-picker {
+                inline-size: min(17.5rem, calc(100vw - 24px));
+                padding: 8px;
+                border-radius: var(--gem-sys-shape--corner-large-increased, 20px);
+            }
+
+            .gmo-menu-item,
+            .gmo-picker-row {
+                min-height: 44px;
+                padding: 8px 12px;
+                gap: 12px;
+                font-size: 1rem;
+                line-height: 1.375rem;
+            }
+
+            .gmo-menu-item svg {
+                width: 24px;
+                height: 24px;
+            }
+
+            .gmo-menu-colors-label {
+                font-size: 0.9375rem;
+                line-height: 1.25rem;
+                padding: 6px 12px;
+            }
+
+            .gmo-menu-divider {
+                margin: 8px 12px;
+            }
+
+            .gmo-picker-header {
+                padding: 8px 12px 4px 12px;
+                gap: 2px;
+            }
+
+            .gmo-picker-heading {
+                font-size: 0.9375rem;
+                line-height: 1.25rem;
+                padding: 0;
+            }
+
+            .gmo-picker-chat-name {
+                font-size: 0.8125rem;
+                line-height: 1.125rem;
+            }
+
+            .gmo-picker-empty {
+                padding: 8px 12px;
+                font-size: 0.9375rem;
+            }
+
+            .gmo-menu-swatches {
+                gap: 6px;
+                padding: 4px 8px 6px 8px;
+            }
+
+            .gmo-menu-swatches .gmo-swatch {
+                width: 24px;
+                height: 24px;
+            }
+
+            .gmo-menu-swatches .gmo-swatch svg {
+                width: 13px;
+                height: 13px;
+            }
+
+            .gmo-picker-swatch {
+                width: 14px;
+                height: 14px;
+                min-width: 14px;
+            }
+
+            .gmo-picker-check {
+                width: 22px;
+                height: 22px;
+                min-width: 22px;
+            }
+
+            .gmo-picker-check svg {
+                width: 14px;
+                height: 14px;
+            }
+
+            /* 7. Notifica toast in basso su mobile: larga tutta la schermata meno padding */
+            #gmo-toast {
+                left: 16px;
+                right: 16px;
+                bottom: 20px;
+                width: auto;
+                min-height: 48px;
+                padding: 12px 12px 12px 18px;
+                border-radius: var(--gem-sys-shape--corner-large, 16px);
+                justify-content: space-between;
+                font-size: 0.9375rem;
+                line-height: 1.25rem;
+                transform: translateY(16px);
+                box-sizing: border-box;
+            }
+
+            #gmo-toast.gmo-open {
+                transform: translateY(0);
+            }
+
+            .gmo-toast-undo {
+                height: 34px;
+                padding: 0 12px;
+                font-size: 0.9375rem;
+                flex-shrink: 0;
+            }
         }
     `);
 
@@ -2368,6 +2877,8 @@
 
     // Outline & risposte
     let sidebarEl, toggleBtn, listEl, countEl, toggleAllRespBtn, loadMoreBtn;
+    let mobileOpenBtn = null;
+    let mobileDrawerBackdropEl = null;
     let iconSyncedWithNative = false;
     let currentEntries = []; // [{ el, text, btn }]
     let entryByEl = new Map();
@@ -2885,6 +3396,10 @@
         return icon;
     }
 
+    function isMobileViewport() {
+        return window.matchMedia('(max-width: 959px)').matches;
+    }
+
     function ensureNativeIcon() {
         if (iconSyncedWithNative || !toggleBtn) return;
         const nativeIcon = document.querySelector(
@@ -2892,15 +3407,98 @@
         );
         if (nativeIcon) {
             toggleBtn.replaceChildren(createSideNavIcon());
+            if (mobileOpenBtn) {
+                mobileOpenBtn.replaceChildren(createSideNavIcon());
+            }
+        }
+    }
+
+    let mobileInputHeightObserver = null;
+    let observedInputContainer = null;
+
+    function syncMobileInputHeight() {
+        const inp = document.querySelector('input-container');
+        if (!inp) return;
+        const update = () => {
+            const iRect = inp.getBoundingClientRect();
+            if (iRect.height <= 0) return;
+            const scroller = document.querySelector('infinite-scroller.chat-history');
+            const fab = document.querySelector('.back-to-bottom-fab');
+            let fabGapAboveInput = 8;
+            if (fab) {
+                const fCS = getComputedStyle(fab);
+                const fTop = parseFloat(fCS.top);
+                const fH = parseFloat(fCS.height) || 40;
+                if (Number.isFinite(fTop) && fTop < 0) {
+                    fabGapAboveInput = Math.max(0, -fTop - fH);
+                }
+            }
+            const targetBottomY = iRect.top - fabGapAboveInput;
+            let stickyBottom;
+            if (scroller) {
+                const sRect = scroller.getBoundingClientRect();
+                const sPadBottom = parseFloat(getComputedStyle(scroller).paddingBottom) || 0;
+                stickyBottom = Math.round((sRect.bottom - sPadBottom) - targetBottomY);
+            } else {
+                stickyBottom = Math.round(iRect.height + fabGapAboveInput - 20);
+            }
+            document.documentElement.style.setProperty('--gmo-mobile-sticky-bottom', `${Math.max(8, stickyBottom)}px`);
+        };
+        if (observedInputContainer !== inp) {
+            if (mobileInputHeightObserver) mobileInputHeightObserver.disconnect();
+            observedInputContainer = inp;
+            if (typeof ResizeObserver === 'function') {
+                mobileInputHeightObserver = new ResizeObserver(update);
+                mobileInputHeightObserver.observe(inp);
+                const scroller = document.querySelector('infinite-scroller.chat-history');
+                if (scroller) mobileInputHeightObserver.observe(scroller);
+            }
+        }
+        update();
+    }
+
+    function ensureMobileOpenButton() {
+        syncMobileInputHeight();
+        if (!mobileOpenBtn) {
+            mobileOpenBtn = document.createElement('button');
+            mobileOpenBtn.id = 'gmo-mobile-open-btn';
+            mobileOpenBtn.type = 'button';
+            mobileOpenBtn.title = 'Indice messaggi';
+            mobileOpenBtn.setAttribute('aria-label', 'Apri indice messaggi');
+            mobileOpenBtn.appendChild(createSideNavIcon());
+            mobileOpenBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                document.body.classList.remove('gmo-collapsed');
+            });
+        }
+
+        // Su mobile lo aggancia nella barra in alto a destra accanto a 'Nuova chat'
+        const rightSection = document.querySelector('.right-section');
+        if (rightSection) {
+            const btnsContainer = rightSection.querySelector('.buttons-container:last-of-type') || rightSection;
+            mobileOpenBtn.classList.remove('gmo-mobile-btn-fallback');
+            if (mobileOpenBtn.parentElement !== btnsContainer) {
+                btnsContainer.prepend(mobileOpenBtn);
+            }
+        } else if (!mobileOpenBtn.isConnected) {
+            mobileOpenBtn.classList.add('gmo-mobile-btn-fallback');
+            document.body.appendChild(mobileOpenBtn);
         }
     }
 
     function buildRightSidebarUI() {
+        mobileDrawerBackdropEl = document.createElement('div');
+        mobileDrawerBackdropEl.id = 'gmo-mobile-drawer-backdrop';
+        mobileDrawerBackdropEl.addEventListener('click', () => {
+            document.body.classList.add('gmo-collapsed');
+        });
+        document.body.appendChild(mobileDrawerBackdropEl);
+
         sidebarEl = document.createElement('aside');
         sidebarEl.id = 'gmo-sidebar';
 
         const savedOpen = localStorage.getItem(OUTLINE_STORAGE_KEY);
-        if (savedOpen === 'false') {
+        if (isMobileViewport() || savedOpen === 'false') {
             document.body.classList.add('gmo-collapsed');
         }
 
@@ -2914,7 +3512,9 @@
         toggleBtn.appendChild(createSideNavIcon());
         toggleBtn.addEventListener('click', () => {
             const collapsed = document.body.classList.toggle('gmo-collapsed');
-            localStorage.setItem(OUTLINE_STORAGE_KEY, String(!collapsed));
+            if (!isMobileViewport()) {
+                localStorage.setItem(OUTLINE_STORAGE_KEY, String(!collapsed));
+            }
         });
 
         const title = document.createElement('span');
@@ -3068,6 +3668,10 @@
             const badge = document.createElement('span');
             badge.className = 'gmo-resp-rail-badge';
             badge.appendChild(createSvg(ICON_PATHS.minus));
+            const badgeLabel = document.createElement('span');
+            badgeLabel.className = 'gmo-resp-rail-label';
+            badgeLabel.textContent = 'Comprimi';
+            badge.appendChild(badgeLabel);
             rail.appendChild(badge);
 
             const collapseAction = (e) => {
@@ -3312,6 +3916,7 @@
     function syncMessages() {
         lastChatSyncAt = Date.now();
         ensureNativeIcon();
+        ensureMobileOpenButton();
         checkRouteChange();
 
         const root = getChatSearchRoot();
@@ -3387,6 +3992,9 @@
                 btn.addEventListener('click', () => {
                     suppressActiveSyncUntil = Date.now() + 700;
                     setActiveButton(btn);
+                    if (isMobileViewport()) {
+                        document.body.classList.add('gmo-collapsed');
+                    }
                     item.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
                     item.el.classList.remove('gmo-target-highlight');
                     void item.el.offsetWidth;
@@ -4738,13 +5346,24 @@
         if (popupBackdropEl) return popupBackdropEl;
         popupBackdropEl = document.createElement('div');
         popupBackdropEl.id = 'gmo-popup-backdrop';
+
+        // Blocca down/start senza preventDefault (così su touch arriva comunque il click sul backdrop) e senza nascondere il backdrop prima del click
+        const swallowDown = (e) => {
+            e.stopImmediatePropagation();
+            e.stopPropagation();
+        };
+
         const dismissAllPopups = (e) => {
             e.preventDefault();
+            e.stopImmediatePropagation();
             e.stopPropagation();
             closeFolderOptionsMenu();
             closeChatFolderPicker();
         };
-        popupBackdropEl.addEventListener('pointerdown', dismissAllPopups);
+
+        popupBackdropEl.addEventListener('pointerdown', swallowDown);
+        popupBackdropEl.addEventListener('mousedown', swallowDown);
+        popupBackdropEl.addEventListener('touchstart', swallowDown, { passive: true });
         popupBackdropEl.addEventListener('click', dismissAllPopups);
         popupBackdropEl.addEventListener('contextmenu', dismissAllPopups);
         document.body.appendChild(popupBackdropEl);
@@ -5081,22 +5700,35 @@
         const backdrop = document.querySelector('.cdk-overlay-backdrop.cdk-overlay-backdrop-showing');
         if (backdrop) {
             backdrop.click();
-        } else {
+        }
+        const popover = document.querySelector('conversation-actions-icon .cdk-overlay-popover, .cdk-overlay-popover[popover]');
+        if (popover) {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+            document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+            if (typeof popover.hidePopover === 'function') {
+                try { popover.hidePopover(); } catch {}
+            }
+        }
+        if (!backdrop && !popover) {
             document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
         }
     }
 
     function injectAddToFolderMenuItem(menuPanel) {
-        if (!menuPanel || !lastContextMenuChat) return;
+        if (!menuPanel) return;
 
-        const targetChat = { ...lastContextMenuChat };
-        const deleteBtn = menuPanel.querySelector('button[data-test-id="delete-button"]');
+        const targetChat = (lastContextMenuChat && (Date.now() - lastContextMenuAt) <= 15000)
+            ? { ...lastContextMenuChat }
+            : getActiveChatInfo();
+        if (!targetChat) return;
+
+        const deleteBtn = menuPanel.querySelector('[data-test-id="delete-button"]');
 
         // 1. Aggiorna l'etichetta del tasto Elimina nativo in "Sposta nel cestino"
-        //    (l'intercettazione click è gestita globalmente in fase capture per evitare race condition)
+        //    (supporta sia <button> nella sidebar sia <gem-menu-item> nel popover top-bar mobile)
         if (deleteBtn && !deleteBtn.dataset.gmoTrashLabeled && bypassTrashInterceptForChatId !== targetChat.id) {
             deleteBtn.dataset.gmoTrashLabeled = '1';
-            const delLabel = deleteBtn.querySelector('.gem-menu-item-label') || deleteBtn.querySelector('.mat-mdc-menu-item-text span:last-child');
+            const delLabel = deleteBtn.querySelector('.gem-menu-item-label, .label-container .label span, .label-container .label, .mat-mdc-menu-item-text span:last-child');
             if (delLabel) {
                 delLabel.textContent = 'Sposta nel cestino';
             }
@@ -5104,7 +5736,7 @@
 
         if (menuPanel.querySelector('[data-gmo-menu-item="add-to-folder"]')) return;
 
-        const templateBtn = menuPanel.querySelector('button[data-test-id="rename-button"]') || deleteBtn || menuPanel.querySelector('button[role="menuitem"]');
+        const templateBtn = menuPanel.querySelector('[data-test-id="rename-button"]') || deleteBtn || menuPanel.querySelector('[role="menuitem"]');
         if (!templateBtn || !templateBtn.parentElement) return;
 
         const count = (chatToFoldersMap.get(targetChat.id) || []).length;
@@ -5112,6 +5744,8 @@
         const itemBtn = templateBtn.cloneNode(true);
         itemBtn.removeAttribute('data-test-id');
         itemBtn.removeAttribute('jslog');
+        itemBtn.removeAttribute('value');
+        itemBtn.classList.remove('active');
         itemBtn.setAttribute('data-gmo-menu-item', 'add-to-folder');
 
         const iconHost = itemBtn.querySelector('gem-icon, mat-icon');
@@ -5120,17 +5754,17 @@
             iconHost.removeAttribute('fonticonname');
         }
 
-        const labelEl = itemBtn.querySelector('.gem-menu-item-label') || itemBtn.querySelector('.mat-mdc-menu-item-text span:last-child');
+        const labelEl = itemBtn.querySelector('.gem-menu-item-label, .label-container .label span, .label-container .label, .mat-mdc-menu-item-text span:last-child');
         if (labelEl) {
             labelEl.textContent = count > 0 ? `Cartelle (${count})` : 'Aggiungi a cartella';
         }
 
         itemBtn.addEventListener('click', (e) => {
             e.preventDefault();
+            e.stopImmediatePropagation();
             e.stopPropagation();
             const menuRect = menuPanel.getBoundingClientRect();
             dismissNativeCdkMenu();
-            // Apre il selettore cartelle subito dopo la chiusura del menu Material
             requestAnimationFrame(() => {
                 openChatFolderPicker(targetChat, menuRect);
             });
@@ -5143,9 +5777,23 @@
         }
     }
 
+    function getActiveChatInfo() {
+        const id = activeChatId || extractChatIdFromPath(location.pathname);
+        if (!id) return null;
+        const native = nativeChatMap.get(id);
+        const pageTitle = document.title ? document.title.replace(/\s*[-–|]\s*Google Gemini$/i, '').trim() : '';
+        const title = (native && native.title && native.title !== 'Chat senza titolo')
+            ? native.title
+            : (pageTitle && pageTitle !== 'Google Gemini' ? pageTitle : 'Chat');
+        return { id, title, url: buildChatUrl(id) };
+    }
+
     function tryInjectIntoOpenChatMenu() {
         if (!lastContextMenuChat || (Date.now() - lastContextMenuAt) > 4000) return;
-        const menuPanel = document.querySelector('.cdk-overlay-container .mat-mdc-menu-panel.conversation-actions-menu[role="menu"]');
+        const menuPanel =
+            document.querySelector('.cdk-overlay-container .mat-mdc-menu-panel.conversation-actions-menu[role="menu"]') ||
+            document.querySelector('gem-menu.conversation-actions-gem-menu[role="menu"]') ||
+            document.querySelector('.cdk-overlay-popover [data-test-id="delete-button"]')?.closest('gem-menu, .mat-mdc-menu-panel, .cdk-overlay-pane');
         if (menuPanel) {
             injectAddToFolderMenuItem(menuPanel);
         }
@@ -5154,17 +5802,35 @@
     function setupNativeChatContextMenuHook() {
         const captureTargetChat = (targetEl) => {
             if (!targetEl || !targetEl.closest) return;
+
+            // Caso 1: pulsante ⋮ di una chat nella lista laterale 'Tutte'
             const actionsBtn = targetEl.closest('[data-test-id="actions-menu-button"]');
-            if (!actionsBtn) return;
-            const convEl = actionsBtn.closest('[data-test-id="conversation"]');
-            if (!convEl) return;
-            const info = extractNativeChatInfo(convEl);
-            if (!info) return;
-            lastContextMenuChat = { id: info.id, title: info.title, url: info.url };
-            lastContextMenuAt = Date.now();
-            // Controllo rapido nel caso il pannello sia già montato al frame successivo
-            requestAnimationFrame(tryInjectIntoOpenChatMenu);
-            setTimeout(tryInjectIntoOpenChatMenu, 80);
+            if (actionsBtn) {
+                const convEl = actionsBtn.closest('[data-test-id="conversation"]');
+                if (convEl) {
+                    const info = extractNativeChatInfo(convEl);
+                    if (info) {
+                        lastContextMenuChat = { id: info.id, title: info.title, url: info.url };
+                        lastContextMenuAt = Date.now();
+                        requestAnimationFrame(tryInjectIntoOpenChatMenu);
+                        setTimeout(tryInjectIntoOpenChatMenu, 80);
+                        return;
+                    }
+                }
+            }
+
+            // Caso 2: pulsante ⋮ nella barra in alto (conversation-actions-icon -> .cdk-overlay-popover -> gem-menu)
+            const topBarMenuBtn = targetEl.closest('conversation-actions-icon, .right-section button[aria-haspopup="menu"], .right-section gem-icon-button button');
+            if (topBarMenuBtn && !topBarMenuBtn.closest('#gmo-mobile-open-btn')) {
+                const activeInfo = getActiveChatInfo();
+                if (activeInfo) {
+                    lastContextMenuChat = activeInfo;
+                    lastContextMenuAt = Date.now();
+                    requestAnimationFrame(tryInjectIntoOpenChatMenu);
+                    setTimeout(tryInjectIntoOpenChatMenu, 80);
+                    setTimeout(tryInjectIntoOpenChatMenu, 220);
+                }
+            }
         };
 
         document.addEventListener('pointerdown', (e) => captureTargetChat(e.target), true);
@@ -5174,18 +5840,31 @@
             }
         }, true);
 
-        // Intercetta in capture phase il click su Elimina dentro il menu contestuale di una chat
-        document.addEventListener('click', (e) => {
-            const delBtn = e.target && e.target.closest && e.target.closest('.conversation-actions-menu button[data-test-id="delete-button"]');
-            if (!delBtn) return;
-            if (!lastContextMenuChat || (Date.now() - lastContextMenuAt) > 15000) return;
-            if (bypassTrashInterceptForChatId === lastContextMenuChat.id) return;
+        // Intercetta in capture phase il click (o Invio/Spazio) su Elimina sia in <button> sidebar sia in <gem-menu-item> popover top-bar
+        const interceptDeleteAction = (e) => {
+            const delItem = e.target && e.target.closest && e.target.closest(
+                '.conversation-actions-menu [data-test-id="delete-button"], .conversation-actions-gem-menu [data-test-id="delete-button"], .cdk-overlay-popover [data-test-id="delete-button"], .cdk-overlay-pane [data-test-id="delete-button"]'
+            );
+            if (!delItem) return;
+
+            let targetChat = (lastContextMenuChat && (Date.now() - lastContextMenuAt) <= 15000)
+                ? { ...lastContextMenuChat }
+                : getActiveChatInfo();
+            if (!targetChat) return;
+            if (bypassTrashInterceptForChatId === targetChat.id) return;
+
             e.preventDefault();
             e.stopImmediatePropagation();
             e.stopPropagation();
-            const targetChat = { ...lastContextMenuChat };
             dismissNativeCdkMenu();
             moveChatToTrash(targetChat);
+        };
+
+        document.addEventListener('click', interceptDeleteAction, true);
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                interceptDeleteAction(e);
+            }
         }, true);
     }
 
@@ -5714,7 +6393,7 @@
 
     function createTrashNavIcon() {
         const nativeIcon = document.querySelector(
-            'mat-nav-list.top-action-list-scrollable gem-nav-list-item mat-icon.lm-icon-m'
+            'mat-nav-list.top-action-list-scrollable gem-nav-list-item mat-icon'
         );
         if (nativeIcon) {
             const icon = nativeIcon.cloneNode(false);
@@ -5840,12 +6519,30 @@
             renderTrashPanel();
         }
 
-        // Se l'utente stava guardando proprio questa chat, torna a Nuova chat
+        // Se l'utente stava guardando proprio questa chat, torna a Nuova chat via SPA (senza ricaricare la pagina)
         if (activeChatId && activeChatId === chat.id) {
-            const newChatBtn = document.querySelector(
-                'a[data-test-id="new-chat-button"], [data-test-id="new-chat-button"] a, [data-test-id="new-chat-button"] button, side-nav-action-button a[href*="/app"]'
-            );
-            if (newChatBtn && typeof newChatBtn.click === 'function') {
+            const newChatSelectors = [
+                '.right-section button[aria-label="Nuova chat"]',
+                '.right-section button[aria-label="New chat"]',
+                'button[aria-label="Nuova chat"]',
+                'button[aria-label="New chat"]',
+                'a[aria-label="Nuova chat"]',
+                'a[aria-label="New chat"]',
+                'a[data-test-id="side-nav-sparkle-button"]',
+                'a[data-test-id="new-chat-button"]',
+                '[data-test-id="new-chat-button"] a',
+                '[data-test-id="new-chat-button"] button',
+                'side-nav-action-button a[href*="/app"]'
+            ];
+            let newChatBtn = null;
+            for (const sel of newChatSelectors) {
+                const candidate = document.querySelector(sel);
+                if (candidate && typeof candidate.click === 'function') {
+                    newChatBtn = candidate;
+                    break;
+                }
+            }
+            if (newChatBtn) {
                 newChatBtn.click();
             } else {
                 location.href = `${getAccountPrefix()}/app`;
@@ -6266,6 +6963,8 @@
         const el = node;
         if (
             el.id === 'gmo-sidebar' ||
+            el.id === 'gmo-mobile-open-btn' ||
+            el.id === 'gmo-mobile-drawer-backdrop' ||
             el.id === 'gmo-folders-section' ||
             el.id === 'gmo-trash-nav-item' ||
             el.id === 'gmo-popup-backdrop' ||
@@ -6278,7 +6977,7 @@
         ) {
             return true;
         }
-        if (el.closest('#gmo-sidebar, #gmo-folders-section, #gmo-trash-nav-item, #gmo-popup-backdrop, #gmo-folder-menu, #gmo-chat-folder-picker, #gmo-folder-modal-backdrop, #gmo-archive-backdrop, #gmo-trash-backdrop, #gmo-toast, .cdk-overlay-container')) {
+        if (el.closest('#gmo-sidebar, #gmo-mobile-open-btn, #gmo-mobile-drawer-backdrop, #gmo-folders-section, #gmo-trash-nav-item, #gmo-popup-backdrop, #gmo-folder-menu, #gmo-chat-folder-picker, #gmo-folder-modal-backdrop, #gmo-archive-backdrop, #gmo-trash-backdrop, #gmo-toast, .cdk-overlay-container')) {
             return true;
         }
         return false;
@@ -6287,12 +6986,12 @@
     function isOnlyOwnDotMutation(mutation) {
         if (mutation.addedNodes.length === 0 && mutation.removedNodes.length === 0) return false;
         for (const n of mutation.addedNodes) {
-            if (n.nodeType !== 1 || (!n.classList.contains('gmo-chat-dot') && n.id !== 'gmo-folders-section' && n.id !== 'gmo-trash-nav-item')) {
+            if (n.nodeType !== 1 || (!n.classList.contains('gmo-chat-dot') && n.id !== 'gmo-folders-section' && n.id !== 'gmo-trash-nav-item' && n.id !== 'gmo-mobile-open-btn')) {
                 return false;
             }
         }
         for (const n of mutation.removedNodes) {
-            if (n.nodeType !== 1 || (!n.classList.contains('gmo-chat-dot') && n.id !== 'gmo-folders-section' && n.id !== 'gmo-trash-nav-item')) {
+            if (n.nodeType !== 1 || (!n.classList.contains('gmo-chat-dot') && n.id !== 'gmo-folders-section' && n.id !== 'gmo-trash-nav-item' && n.id !== 'gmo-mobile-open-btn')) {
                 return false;
             }
         }
@@ -6313,19 +7012,22 @@
             const target = m.target;
             if (!target || target.nodeType !== 1) continue;
 
-            // Intercetta solo l'apertura del menu contestuale (⋮) di una chat senza rallentare altri overlay
+            // Intercetta solo l'apertura del menu contestuale (⋮) di una chat (sidebar o top-bar popover mobile) senza rallentare altri overlay
             if (
                 lastContextMenuChat &&
                 (Date.now() - lastContextMenuAt) < 4000 &&
                 m.addedNodes.length > 0 &&
                 target.closest &&
-                target.closest('.cdk-overlay-container')
+                target.closest('.cdk-overlay-container, conversation-actions-icon, .cdk-overlay-popover')
             ) {
                 for (const added of m.addedNodes) {
                     if (added.nodeType !== 1) continue;
-                    const menu = added.matches && added.matches('.conversation-actions-menu[role="menu"]')
+                    const menu = (added.matches && added.matches('.conversation-actions-menu[role="menu"], gem-menu.conversation-actions-gem-menu[role="menu"]'))
                         ? added
-                        : (added.querySelector && added.querySelector('.conversation-actions-menu[role="menu"]'));
+                        : (added.querySelector && (
+                            added.querySelector('.conversation-actions-menu[role="menu"], gem-menu.conversation-actions-gem-menu[role="menu"]') ||
+                            added.querySelector('[data-test-id="delete-button"]')?.closest('gem-menu, .mat-mdc-menu-panel, .cdk-overlay-pane')
+                        ));
                     if (menu) {
                         injectAddToFolderMenuItem(menu);
                         break;
