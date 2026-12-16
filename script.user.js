@@ -1,14 +1,14 @@
 // ==UserScript==
 // @name         Gemini - Indice Messaggi & Cartelle
 // @namespace    https://gemini.google.com/
-// @version      2.11.9
+// @version      2.13.3
 // @description  Aggiunge una sidebar chiudibile a destra con l'indice dei prompt, comprime le risposte e aggiunge Cartelle colorate, Cestino 30gg e sync cloud nella sidebar sinistra di Gemini
 // @icon         https://www.gstatic.com/lamda/images/gemini_sparkle_aurora_33f86dc0c0257da337c63.svg
 // @match        https://gemini.google.com/*
 // @grant        GM_addStyle
 // @grant        GM_xmlhttpRequest
 // @connect      gemini-sync-api.zambitofrancesco03.workers.dev
-// @run-at       document-idle
+// @run-at       document-start
 // ==/UserScript==
 
 (function () {
@@ -17,6 +17,7 @@
     const OUTLINE_STORAGE_KEY = 'gm_gemini_outline_open';
     const FOLDERS_STORAGE_KEY = 'gm_gemini_folders_v1';
     const SYNC_API_URL = 'https://gemini-sync-api.zambitofrancesco03.workers.dev/';
+    const PWA_MANIFEST_URL = 'https://gemini-sync-api.zambitofrancesco03.workers.dev/manifest.json';
     const SYNC_API_TOKEN = '8%9o5E$#';
     const SYNC_DEBOUNCE_MS = 650;
     const SYNC_PULL_COOLDOWN_MS = 15000;
@@ -88,6 +89,72 @@
         '.conversation-items-container a[href*="/app/"]'
     ].join(', ');
 
+    /* =========================================================================
+       SOSTITUZIONE MANIFEST PWA (eseguita subito a document-start)
+       ========================================================================= */
+
+    (function setupCustomPwaManifest() {
+        let headObserved = false;
+
+        function applyCustomManifest() {
+            const container = document.head || document.documentElement;
+            if (!container) return;
+
+            const existing = document.querySelectorAll('link[rel="manifest"]');
+            let hasCustom = false;
+            for (const el of existing) {
+                if (el.href === PWA_MANIFEST_URL) {
+                    if (hasCustom) {
+                        el.remove();
+                    } else {
+                        hasCustom = true;
+                        if (document.head && el.parentElement !== document.head) {
+                            document.head.appendChild(el);
+                        }
+                    }
+                } else {
+                    el.remove();
+                }
+            }
+
+            if (!hasCustom) {
+                const link = document.createElement('link');
+                link.rel = 'manifest';
+                link.crossOrigin = 'anonymous';
+                link.href = PWA_MANIFEST_URL;
+                container.appendChild(link);
+            }
+        }
+
+        applyCustomManifest();
+
+        const manifestObserver = new MutationObserver(() => {
+            if (!headObserved && document.head) {
+                headObserved = true;
+                manifestObserver.disconnect();
+                manifestObserver.observe(document.head, { childList: true, subtree: false });
+            }
+            applyCustomManifest();
+        });
+
+        if (document.head) {
+            headObserved = true;
+            manifestObserver.observe(document.head, { childList: true, subtree: false });
+        } else if (document.documentElement) {
+            manifestObserver.observe(document.documentElement, { childList: true, subtree: false });
+        }
+
+        const stopManifestObserver = () => {
+            setTimeout(() => manifestObserver.disconnect(), 5000);
+        };
+        if (document.readyState === 'complete') {
+            stopManifestObserver();
+        } else {
+            window.addEventListener('load', stopManifestObserver, { once: true });
+        }
+    })();
+
+    function injectStyles() {
     GM_addStyle(`
         :root {
             --gmo-current-width: 0px;
@@ -2256,6 +2323,7 @@
                 background: rgba(0, 0, 0, 0.32);
                 opacity: 0;
                 pointer-events: none;
+                touch-action: pan-y;
                 transition: opacity 0.22s cubic-bezier(0.2, 0, 0, 1);
             }
 
@@ -2276,7 +2344,20 @@
                 box-shadow: var(--gmo-shadow);
                 transform: translateX(0);
                 visibility: visible;
+                touch-action: pan-y;
+                will-change: transform;
                 transition: transform 0.24s cubic-bezier(0.2, 0, 0, 1), visibility 0.24s;
+            }
+
+            /* Pre-promuove il drawer sinistro su layer GPU per swipe fluidi senza scatti iniziali */
+            mat-sidenav {
+                will-change: transform;
+            }
+
+            /* Blocca lo scorrimento verticale della chat durante uno swipe orizzontale sui pannelli */
+            body.gmo-swipe-locking infinite-scroller {
+                touch-action: none !important;
+                overscroll-behavior: none !important;
             }
 
             body.gmo-collapsed #gmo-sidebar {
@@ -2382,6 +2463,23 @@
             }
 
             /* 3. Sezione 'Cartelle' su mobile: header 44px, testo 17px (.gds-body-l), chevron 24px sempre visibile */
+            /* Usa padding-top (che non collassa col margin-bottom: 8px della lista superiore) per riservare esattamente lo spazio di Notebook+divider */
+            #gmo-folders-section {
+                margin-top: 0;
+                padding-top: var(--gmo-nb-placeholder-h, 0px);
+            }
+
+            expandable-section[storagekey="notebooks"] ~ #gmo-folders-section {
+                padding-top: 0;
+                margin-top: var(--gem-sys-spacing--m, 12px);
+            }
+
+            expandable-section[storagekey="notebooks"] ~ .section-divider + #gmo-folders-section,
+            .section-divider + #gmo-folders-section {
+                padding-top: 0;
+                margin-top: 0;
+            }
+
             .gmo-sec-header {
                 height: 44px;
             }
@@ -2730,6 +2828,7 @@
             }
         }
     `);
+    }
 
     /* =========================================================================
        SVG & UTILITÀ COLORE / CONTRASTO
@@ -2897,9 +2996,9 @@
     let suppressActiveSyncUntil = 0;
     let intersectionObserver = null;
 
-    // Cartelle & Cloud Sync
-    let currentAccountEmail = detectAccountEmail();
-    let folderState = loadFolderState();
+    // Cartelle & Cloud Sync (inizializzati in init() a DOM pronto)
+    let currentAccountEmail = null;
+    let folderState = { version: 1, updatedAt: 0, sectionOpen: true, folders: [], trash: [] };
     let chatToFoldersMap = new Map(); // chatId -> Folder[]
     let foldersSectionEl = null;
     let foldersHeaderEl = null;
@@ -3356,9 +3455,6 @@
         }
     }
 
-    initAccountVerificationCaches();
-    rebuildChatIndex();
-
     /* =========================================================================
        SIDEBAR DESTRA: COSTRUZIONE UI & SINCRONIZZAZIONE OTTIMIZZATA
        ========================================================================= */
@@ -3484,6 +3580,441 @@
             mobileOpenBtn.classList.add('gmo-mobile-btn-fallback');
             document.body.appendChild(mobileOpenBtn);
         }
+    }
+
+    function findLeftSidenavMenuButton() {
+        const direct = document.querySelector(
+            'button[data-test-id="side-nav-menu-button"], ' +
+            '.side-nav-menu-button button, ' +
+            'button[aria-label="Menu principale"], ' +
+            'button[aria-label="Main menu"]'
+        );
+        if (direct) return direct;
+
+        const icons = document.querySelectorAll('mat-icon[fonticon="menu"], mat-icon[data-mat-icon-name="menu"]');
+        for (const icon of icons) {
+            const btn = icon.closest('button');
+            if (!btn) continue;
+            const r = btn.getBoundingClientRect();
+            if (r.width > 0 && r.left < 120 && r.top < 100) return btn;
+        }
+        return null;
+    }
+
+    function isLeftSidenavOpen() {
+        const ms = document.querySelector('mat-sidenav');
+        if (ms) {
+            return ms.classList.contains('mat-drawer-opened');
+        }
+        const container = document.querySelector('.sidenav-with-history-container');
+        if (container) {
+            if (container.classList.contains('collapsed')) return false;
+            if (container.classList.contains('expanded')) return true;
+        }
+        const nav = document.querySelector('bard-sidenav, side-navigation-content');
+        if (nav) {
+            const cs = getComputedStyle(nav);
+            if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+            const r = nav.getBoundingClientRect();
+            return r.width > 80 && r.right > 80;
+        }
+        return false;
+    }
+
+    function setLeftSidenavOpen(wantOpen) {
+        if (isLeftSidenavOpen() === wantOpen) return;
+
+        if (!wantOpen) {
+            const backdrop = document.querySelector('.mat-drawer-backdrop.mat-drawer-shown, .sidenav-backdrop');
+            if (backdrop && backdrop.getBoundingClientRect().width > 0) {
+                backdrop.click();
+                if (!isLeftSidenavOpen()) return;
+            }
+        }
+
+        const menuBtn = findLeftSidenavMenuButton();
+        if (menuBtn) {
+            menuBtn.click();
+        }
+    }
+
+    let isMobileDrawerDragging = false;
+    let pendingDragSidebarSync = false;
+    let pendingDragChatSync = false;
+
+    function setupMobileSwipeGestures() {
+        let state = null;
+        let suppressSwipeClickUntil = 0;
+        let leftSnapCleanupTimer = null;
+        let dragRafId = null;
+
+        // Evita che uno swipe orizzontale sopra un'immagine o un link scateni un click utente involontario al rilascio
+        // Controlla e.isTrusted così non blocca mai i click programmatici (.click()) usati per aprire/chiudere il drawer
+        document.addEventListener('click', (e) => {
+            if (e.isTrusted && Date.now() < suppressSwipeClickUntil) {
+                e.preventDefault();
+                e.stopPropagation();
+                e.stopImmediatePropagation();
+            }
+        }, true);
+
+        function hasBlockingOverlayOpen() {
+            if (document.querySelector(
+                '#gmo-folder-modal-backdrop.gmo-open, ' +
+                '#gmo-archive-backdrop.gmo-open, ' +
+                '#gmo-trash-backdrop.gmo-open, ' +
+                '#gmo-folder-menu.gmo-open, ' +
+                '#gmo-chat-folder-picker.gmo-open'
+            )) {
+                return true;
+            }
+            const cdkPane = document.querySelector('.cdk-overlay-pane:not(:empty)');
+            if (cdkPane && cdkPane.getBoundingClientRect().width > 0) return true;
+            try {
+                if (document.querySelector('.cdk-overlay-popover:popover-open')) return true;
+            } catch {
+                // ignore unsupported :popover-open
+            }
+            return false;
+        }
+
+        function isSwipeIgnoredTarget(target) {
+            if (!target || target.nodeType !== 1) return false;
+            return Boolean(target.closest('input, textarea, select, [contenteditable="true"], rich-textarea, input-container'));
+        }
+
+        function canScrollHorizontallyInDirection(target, dx) {
+            let el = target && target.nodeType === 1 ? target : null;
+            while (el && el !== document.body && el !== document.documentElement) {
+                if (el.id === 'gmo-sidebar' || el.tagName === 'BARD-SIDENAV' || el.tagName === 'MAT-SIDENAV') break;
+                if (el.scrollWidth > el.clientWidth + 2) {
+                    const ovx = getComputedStyle(el).overflowX;
+                    if (ovx === 'auto' || ovx === 'scroll') {
+                        if (dx < 0 && el.scrollLeft < el.scrollWidth - el.clientWidth - 2) return true;
+                        if (dx > 0 && el.scrollLeft > 2) return true;
+                    }
+                }
+                el = el.parentElement;
+            }
+            return false;
+        }
+
+        function cancelScheduledDragRender() {
+            if (dragRafId !== null) {
+                cancelAnimationFrame(dragRafId);
+                dragRafId = null;
+            }
+        }
+
+        function clearRightDragInlineStyles() {
+            if (sidebarEl) {
+                sidebarEl.style.transition = '';
+                sidebarEl.style.transform = '';
+                sidebarEl.style.visibility = '';
+            }
+            if (mobileDrawerBackdropEl) {
+                mobileDrawerBackdropEl.style.transition = '';
+                mobileDrawerBackdropEl.style.opacity = '';
+            }
+        }
+
+        function clearLeftDragInlineStyles(ms, bd) {
+            if (ms) {
+                ms.style.removeProperty('transition');
+                ms.style.removeProperty('transform');
+            }
+            if (bd) {
+                bd.style.removeProperty('transition');
+                bd.style.removeProperty('opacity');
+            }
+        }
+
+        function renderPendingDragFrame() {
+            dragRafId = null;
+            if (!state) return;
+
+            const dx = state.lastX - state.startX;
+
+            if ((state.mode === 'open-right' || state.mode === 'close-right') && sidebarEl) {
+                const w = state.drawerWidth;
+                let offsetPx;
+                let progress;
+                if (state.mode === 'open-right') {
+                    const drag = Math.min(w, Math.max(0, -dx));
+                    offsetPx = w - drag;
+                    progress = drag / w;
+                } else {
+                    const drag = Math.min(w, Math.max(0, dx));
+                    offsetPx = drag;
+                    progress = 1 - drag / w;
+                }
+
+                sidebarEl.style.transition = 'none';
+                sidebarEl.style.visibility = 'visible';
+                sidebarEl.style.transform = `translate3d(${Math.round(offsetPx)}px, 0, 0)`;
+                if (mobileDrawerBackdropEl) {
+                    mobileDrawerBackdropEl.style.transition = 'none';
+                    mobileDrawerBackdropEl.style.opacity = progress.toFixed(3);
+                }
+            } else if ((state.mode === 'open-left' || state.mode === 'close-left') && state.leftEl) {
+                const ms = state.leftEl;
+                const bd = state.leftBackdrop;
+                const w = state.leftWidth;
+                let offsetPx;
+                let progress;
+                if (state.mode === 'open-left') {
+                    const drag = Math.min(w, Math.max(0, dx));
+                    offsetPx = -(w - drag);
+                    progress = drag / w;
+                } else {
+                    const drag = Math.min(w, Math.max(0, -dx));
+                    offsetPx = -drag;
+                    progress = 1 - drag / w;
+                }
+
+                ms.style.setProperty('transition', 'none', 'important');
+                ms.style.setProperty('transform', `translate3d(${Math.round(offsetPx)}px, 0, 0)`, 'important');
+                if (bd) {
+                    bd.style.setProperty('transition', 'none', 'important');
+                    bd.style.setProperty('opacity', progress.toFixed(3), 'important');
+                }
+            }
+        }
+
+        function scheduleDragRender() {
+            if (dragRafId === null) {
+                dragRafId = requestAnimationFrame(renderPendingDragFrame);
+            }
+        }
+
+        function endDragDeferral(delayMs = 0) {
+            document.body.classList.remove('gmo-swipe-locking');
+            const flush = () => {
+                isMobileDrawerDragging = false;
+                if (pendingDragSidebarSync) {
+                    pendingDragSidebarSync = false;
+                    scheduleSidebarSync(40);
+                }
+                if (pendingDragChatSync) {
+                    pendingDragChatSync = false;
+                    scheduleChatSync(60);
+                }
+            };
+            if (delayMs > 0) {
+                setTimeout(flush, delayMs);
+            } else {
+                flush();
+            }
+        }
+
+        document.addEventListener('touchstart', (e) => {
+            if (!isMobileViewport() || e.touches.length !== 1) {
+                state = null;
+                return;
+            }
+            if (hasBlockingOverlayOpen() || isSwipeIgnoredTarget(e.target)) {
+                state = null;
+                return;
+            }
+            const sel = window.getSelection && window.getSelection();
+            if (sel && sel.toString().length > 0) {
+                state = null;
+                return;
+            }
+
+            if (leftSnapCleanupTimer) {
+                clearTimeout(leftSnapCleanupTimer);
+                leftSnapCleanupTimer = null;
+            }
+            cancelScheduledDragRender();
+
+            const t = e.touches[0];
+            const rightAvailable = document.body.classList.contains('gmo-visible');
+            const rightOpen = rightAvailable && !document.body.classList.contains('gmo-collapsed');
+            const leftOpen = isLeftSidenavOpen();
+            const leftEl = document.querySelector('mat-sidenav');
+            const leftBackdrop = document.querySelector('.mat-drawer-backdrop');
+            const drawerWidth = (sidebarEl && sidebarEl.offsetWidth) || Math.min(304, Math.round(window.innerWidth * 0.84));
+            const leftWidth = (leftEl && leftEl.offsetWidth) || 320;
+
+            state = {
+                startX: t.clientX,
+                startY: t.clientY,
+                lastX: t.clientX,
+                startTime: Date.now(),
+                target: e.target,
+                rightAvailable,
+                rightOpen,
+                leftOpen,
+                leftEl,
+                leftBackdrop,
+                drawerWidth,
+                leftWidth,
+                mode: null,
+                draggingRight: false,
+                draggingLeft: false,
+                leftOpenedForDrag: false
+            };
+        }, { passive: true });
+
+        document.addEventListener('touchmove', (e) => {
+            if (!state) return;
+            if (e.touches.length !== 1) {
+                cancelScheduledDragRender();
+                if (state.draggingRight) clearRightDragInlineStyles();
+                if (state.draggingLeft) {
+                    clearLeftDragInlineStyles(state.leftEl, state.leftBackdrop);
+                    if (state.leftOpenedForDrag) setLeftSidenavOpen(false);
+                }
+                endDragDeferral(0);
+                state = null;
+                return;
+            }
+
+            const t = e.touches[0];
+            const dx = t.clientX - state.startX;
+            const dy = t.clientY - state.startY;
+            state.lastX = t.clientX;
+
+            if (state.mode === 'vertical') return;
+
+            if (!state.mode) {
+                if (Math.hypot(dx, dy) < 8) return;
+                if (Math.abs(dx) <= Math.abs(dy) * 1.35) {
+                    state.mode = 'vertical';
+                    return;
+                }
+                if (canScrollHorizontallyInDirection(state.target, dx)) {
+                    state.mode = 'vertical';
+                    return;
+                }
+
+                if (state.rightOpen) {
+                    state.mode = dx > 0 ? 'close-right' : 'vertical';
+                } else if (state.leftOpen) {
+                    state.mode = dx < 0 ? 'close-left' : 'vertical';
+                } else if (dx > 0) {
+                    state.mode = 'open-left';
+                } else if (dx < 0 && state.rightAvailable) {
+                    state.mode = 'open-right';
+                } else {
+                    state.mode = 'vertical';
+                }
+
+                if (state.mode === 'vertical') return;
+
+                isMobileDrawerDragging = true;
+                document.body.classList.add('gmo-swipe-locking');
+
+                // Se stiamo aprendo il drawer sinistro nativo, lo blocchiamo fuori schermo
+                // e attiviamo subito lo stato Angular così tutto il contenuto (cartelle e chat) segue il dito
+                if (state.mode === 'open-left' && state.leftEl) {
+                    const ms = state.leftEl;
+                    const bd = state.leftBackdrop;
+                    const w = state.leftWidth;
+                    ms.style.setProperty('transition', 'none', 'important');
+                    ms.style.setProperty('transform', `translate3d(-${w}px, 0, 0)`, 'important');
+                    if (bd) {
+                        bd.style.setProperty('transition', 'none', 'important');
+                        bd.style.setProperty('opacity', '0', 'important');
+                    }
+                    setLeftSidenavOpen(true);
+                    if (!state.leftBackdrop) {
+                        state.leftBackdrop = document.querySelector('.mat-drawer-backdrop');
+                    }
+                    state.leftOpenedForDrag = true;
+                }
+            }
+
+            // Blocca lo scorrimento verticale del documento/chat finché lo swipe orizzontale è attivo
+            if (e.cancelable) {
+                e.preventDefault();
+            }
+
+            if ((state.mode === 'open-right' || state.mode === 'close-right') && sidebarEl) {
+                state.draggingRight = true;
+                scheduleDragRender();
+            } else if ((state.mode === 'open-left' || state.mode === 'close-left') && state.leftEl) {
+                state.draggingLeft = true;
+                scheduleDragRender();
+            }
+        }, { passive: false });
+
+        const finishSwipe = (isCancel) => {
+            cancelScheduledDragRender();
+            if (!state) return;
+            const cur = state;
+            state = null;
+
+            const dx = cur.lastX - cur.startX;
+            const dt = Math.max(1, Date.now() - cur.startTime);
+            const velocity = Math.abs(dx) / dt;
+            const activeW = (cur.mode === 'open-left' || cur.mode === 'close-left') ? cur.leftWidth : cur.drawerWidth;
+            const threshold = Math.min(104, activeW * 0.33);
+            const triggered = !isCancel && (Math.abs(dx) >= threshold || (Math.abs(dx) >= 48 && velocity >= 0.45));
+
+            if (cur.draggingRight || cur.draggingLeft) {
+                suppressSwipeClickUntil = Date.now() + 350;
+            }
+
+            if (cur.draggingRight) {
+                if (sidebarEl) sidebarEl.style.transition = '';
+                if (mobileDrawerBackdropEl) mobileDrawerBackdropEl.style.transition = '';
+                if (sidebarEl) void sidebarEl.offsetWidth;
+                clearRightDragInlineStyles();
+
+                if (cur.mode === 'open-right' && triggered && dx < 0) {
+                    document.body.classList.remove('gmo-collapsed');
+                } else if (cur.mode === 'close-right' && triggered && dx > 0) {
+                    document.body.classList.add('gmo-collapsed');
+                }
+                endDragDeferral(260);
+                return;
+            }
+
+            if (cur.draggingLeft || cur.leftOpenedForDrag) {
+                const ms = cur.leftEl;
+                const bd = cur.leftBackdrop;
+                const snapTransition = 'transform 0.24s cubic-bezier(0.2, 0, 0, 1)';
+                if (ms) ms.style.setProperty('transition', snapTransition, 'important');
+                if (bd) bd.style.setProperty('transition', 'opacity 0.22s cubic-bezier(0.2, 0, 0, 1)', 'important');
+                if (ms) void ms.offsetWidth;
+                if (ms) ms.style.removeProperty('transform');
+                if (bd) bd.style.removeProperty('opacity');
+
+                if (cur.mode === 'open-left') {
+                    if (!(triggered && dx > 0)) {
+                        setLeftSidenavOpen(false);
+                    }
+                } else if (cur.mode === 'close-left') {
+                    if (triggered && dx < 0) {
+                        setLeftSidenavOpen(false);
+                    }
+                }
+
+                leftSnapCleanupTimer = setTimeout(() => {
+                    leftSnapCleanupTimer = null;
+                    clearLeftDragInlineStyles(ms, bd);
+                }, 260);
+
+                endDragDeferral(260);
+                return;
+            }
+
+            endDragDeferral(0);
+
+            // Fallback se mat-sidenav non era presente
+            if (triggered) {
+                if (cur.mode === 'open-left' && dx > 0) {
+                    setLeftSidenavOpen(true);
+                } else if (cur.mode === 'close-left' && dx < 0) {
+                    setLeftSidenavOpen(false);
+                }
+            }
+        };
+
+        document.addEventListener('touchend', () => finishSwipe(false), { passive: true });
+        document.addEventListener('touchcancel', () => finishSwipe(true), { passive: true });
     }
 
     function buildRightSidebarUI() {
@@ -6932,7 +7463,45 @@
             }
         }
 
+        if (point && point.notebookSectionEl) {
+            watchNotebookPlaceholderHeight(point.notebookSectionEl);
+        }
+
         syncNativeChatList(sidebar);
+    }
+
+    let notebookResizeObserver = null;
+    let observedNotebookSection = null;
+
+    function updateNotebookPlaceholderHeight(nbSec) {
+        if (!nbSec || !nbSec.isConnected) return;
+        const nbRect = nbSec.getBoundingClientRect();
+        if (nbRect.height <= 0) return;
+        const nextEl = nbSec.nextElementSibling;
+        const divH = (nextEl && nextEl.classList.contains('section-divider'))
+            ? nextEl.getBoundingClientRect().height
+            : 0;
+        const totalH = nbRect.height + divH;
+        if (totalH > 0) {
+            const val = totalH.toFixed(2);
+            document.documentElement.style.setProperty('--gmo-nb-placeholder-h', `${val}px`);
+            try { sessionStorage.setItem('gmo_nb_placeholder_h', val); } catch { /* ignore */ }
+        }
+    }
+
+    function watchNotebookPlaceholderHeight(nbSec) {
+        updateNotebookPlaceholderHeight(nbSec);
+        if (observedNotebookSection === nbSec) return;
+        observedNotebookSection = nbSec;
+        if (notebookResizeObserver) notebookResizeObserver.disconnect();
+        if (typeof ResizeObserver === 'function') {
+            notebookResizeObserver = new ResizeObserver(() => {
+                if (!isMobileDrawerDragging) {
+                    updateNotebookPlaceholderHeight(nbSec);
+                }
+            });
+            notebookResizeObserver.observe(nbSec);
+        }
     }
 
     /* =========================================================================
@@ -6940,6 +7509,10 @@
        ========================================================================= */
 
     function scheduleChatSync(delay) {
+        if (isMobileDrawerDragging) {
+            pendingDragChatSync = true;
+            return;
+        }
         const elapsed = Date.now() - lastChatSyncAt;
         // Evita di ritardare all'infinito durante lo streaming, ma mantiene un limite di frequenza leggero
         const effectiveDelay = typeof delay === 'number' ? delay : (elapsed > 600 ? 120 : 280);
@@ -6951,6 +7524,10 @@
     }
 
     function scheduleSidebarSync(delay = 180) {
+        if (isMobileDrawerDragging) {
+            pendingDragSidebarSync = true;
+            return;
+        }
         if (sidebarSyncTimer) return;
         sidebarSyncTimer = setTimeout(() => {
             sidebarSyncTimer = null;
@@ -6999,6 +7576,11 @@
     }
 
     function handleMutations(mutations) {
+        if (isMobileDrawerDragging) {
+            pendingDragSidebarSync = true;
+            return;
+        }
+
         let chatDirty = false;
         let sidebarDirty = false;
 
@@ -7067,7 +7649,20 @@
     }
 
     function init() {
+        injectStyles();
+        try {
+            const cachedNbH = sessionStorage.getItem('gmo_nb_placeholder_h');
+            if (cachedNbH && Number(cachedNbH) > 0) {
+                document.documentElement.style.setProperty('--gmo-nb-placeholder-h', `${Number(cachedNbH)}px`);
+            }
+        } catch { /* ignore */ }
+        currentAccountEmail = detectAccountEmail();
+        folderState = loadFolderState();
+        initAccountVerificationCaches();
+        rebuildChatIndex();
+
         buildRightSidebarUI();
+        setupMobileSwipeGestures();
         setupNativeChatContextMenuHook();
         syncMessages();
         syncLeftSidebar();
@@ -7131,5 +7726,9 @@
         });
     }
 
-    init();
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init, { once: true });
+    } else {
+        init();
+    }
 })();

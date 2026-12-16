@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "Gemini - Indice Messaggi & Cartelle",
+  "version": "3.0.0",
+  "description": "Sidebar indice messaggi, risposte comprimibili, Cartelle colorate, Cestino 30gg e sync cloud con Google OAuth su Gemini.",
+  "permissions": [
+    "identity",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://gemini.google.com/*",
+    "https://*.workers.dev/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "scripts": ["background.js"]
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Gemini - Cartelle & Sync"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://gemini.google.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "gemini-folders-sync@zambito.dev",
+      "strict_min_version": "121.0"
+    },
+    "gecko_android": {
+      "strict_min_version": "121.0"
+    }
+  }
+}
