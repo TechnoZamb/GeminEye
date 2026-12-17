@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gemini - Indice Messaggi & Cartelle
 // @namespace    https://gemini.google.com/
-// @version      2.13.3
+// @version      2.14.1
 // @description  Aggiunge una sidebar chiudibile a destra con l'indice dei prompt, comprime le risposte e aggiunge Cartelle colorate, Cestino 30gg e sync cloud nella sidebar sinistra di Gemini
 // @icon         https://www.gstatic.com/lamda/images/gemini_sparkle_aurora_33f86dc0c0257da337c63.svg
 // @match        https://gemini.google.com/*
@@ -630,21 +630,49 @@
         #gmo-folders-section {
             display: block;
             width: 100%;
-            margin-top: var(--gem-sys-spacing--m, 12px);
+            margin-top: 0;
             margin-bottom: var(--gem-sys-spacing--m, 12px);
-            padding: 0;
+            padding: var(--gmo-nb-placeholder-h, var(--gem-sys-spacing--m, 12px)) 0 0 0;
             box-sizing: border-box;
             contain: layout style;
             user-select: none;
         }
 
-        /* Quando preceduto da .section-divider (12px), evita il doppio spazio */
+        expandable-section[storagekey="notebooks"] ~ #gmo-folders-section {
+            padding-top: 0;
+            margin-top: var(--gem-sys-spacing--m, 12px);
+        }
+
+        /* Quando preceduto da .section-divider (12px/16px), evita il doppio spazio e azzera il placeholder */
+        expandable-section[storagekey="notebooks"] ~ .section-divider + #gmo-folders-section,
         .section-divider + #gmo-folders-section {
+            padding-top: 0;
             margin-top: 0;
         }
 
+        /* Replica esatta dell'animazione fade-in/out nativa di Notebook e Tutte all'apertura/chiusura della sidebar (desktop e mobile) */
+        .sidenav-with-history-container #gmo-folders-section {
+            opacity: 0;
+            visibility: hidden;
+            transition:
+                opacity var(--chat-opacity-duration, 100ms) var(--opacity-curve, linear) var(--chat-opacity-delay, 0ms),
+                visibility var(--chat-visibility-duration, 100ms);
+        }
+
+        .sidenav-with-history-container.collapsed #gmo-folders-section {
+            pointer-events: none;
+        }
+
+        .sidenav-with-history-container.expanded.content-loaded #gmo-folders-section {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+        }
+
         #gmo-folders-section.gmo-sidenav-mini {
-            display: none !important;
+            opacity: 0 !important;
+            visibility: hidden !important;
+            pointer-events: none !important;
         }
 
         .gmo-sec-header {
@@ -2012,8 +2040,12 @@
             box-sizing: border-box;
         }
 
-        #gmo-trash-nav-item.gmo-sidenav-mini {
-            display: none !important;
+        /* Come Nuova chat / Raccolta / Studenti: l'icona resta sempre visibile anche nel mini-rail, sfumano solo label e badge */
+        .sidenav-with-history-container .gmo-trash-nav-label,
+        .sidenav-with-history-container .gmo-trash-nav-badge {
+            opacity: var(--nav-item-label-opacity, 1);
+            visibility: var(--nav-item-label-visibility, visible);
+            transition: var(--nav-item-label-transition, none);
         }
 
         .gmo-trash-nav-btn {
@@ -2030,6 +2062,7 @@
             color: var(--lumi-sys-color--on-surface, var(--gmo-lumi-on-surface));
             cursor: pointer;
             text-align: start;
+            overflow: hidden;
             box-sizing: border-box;
             transition: background-color 0.12s ease;
         }
@@ -2354,6 +2387,11 @@
                 will-change: transform;
             }
 
+            /* Mantiene il layout interno del drawer sinistro così la chiusura non azzera scrollTop e l'apertura è più fluida */
+            mat-sidenav:not(.mat-drawer-opened) .mat-drawer-inner-container {
+                display: block !important;
+            }
+
             /* Blocca lo scorrimento verticale della chat durante uno swipe orizzontale sui pannelli */
             body.gmo-swipe-locking infinite-scroller {
                 touch-action: none !important;
@@ -2463,23 +2501,6 @@
             }
 
             /* 3. Sezione 'Cartelle' su mobile: header 44px, testo 17px (.gds-body-l), chevron 24px sempre visibile */
-            /* Usa padding-top (che non collassa col margin-bottom: 8px della lista superiore) per riservare esattamente lo spazio di Notebook+divider */
-            #gmo-folders-section {
-                margin-top: 0;
-                padding-top: var(--gmo-nb-placeholder-h, 0px);
-            }
-
-            expandable-section[storagekey="notebooks"] ~ #gmo-folders-section {
-                padding-top: 0;
-                margin-top: var(--gem-sys-spacing--m, 12px);
-            }
-
-            expandable-section[storagekey="notebooks"] ~ .section-divider + #gmo-folders-section,
-            .section-divider + #gmo-folders-section {
-                padding-top: 0;
-                margin-top: 0;
-            }
-
             .gmo-sec-header {
                 height: 44px;
             }
@@ -3919,6 +3940,7 @@
                         bd.style.setProperty('opacity', '0', 'important');
                     }
                     setLeftSidenavOpen(true);
+                    triggerLeftSidebarScrollRestore();
                     if (!state.leftBackdrop) {
                         state.leftBackdrop = document.querySelector('.mat-drawer-backdrop');
                     }
@@ -4810,6 +4832,218 @@
             leftSidebarResizeObserver.observe(sidebar);
         }
         updateMiniState(sidebar.getBoundingClientRect().width);
+    }
+
+    let savedLeftSidebarScrollTop = 0;
+    let isRestoringSidebarScroll = false;
+    let sidebarOpenGuardUntil = 0;
+    let userInteractedWithSidebar = false;
+    let sidebarScrollRestoreTimers = [];
+    let sidebarScrollRestoreRafs = [];
+    let observedLeftSidebarScroller = null;
+    let leftSidebarOpenStateObserver = null;
+    let lastKnownLeftSidebarOpen = null;
+    let lastKnownSwhExpanded = null;
+
+    function cancelSidebarScrollRestore() {
+        isRestoringSidebarScroll = false;
+        while (sidebarScrollRestoreTimers.length) {
+            clearTimeout(sidebarScrollRestoreTimers.pop());
+        }
+        while (sidebarScrollRestoreRafs.length) {
+            cancelAnimationFrame(sidebarScrollRestoreRafs.pop());
+        }
+    }
+
+    function getLeftSidebarScroller(sidebarArg) {
+        const root = sidebarArg || document.querySelector('side-navigation-content') || findLeftSidebar();
+        return root ? root.querySelector('infinite-scroller') : null;
+    }
+
+    function getSidenavHistoryContainer(sidebarArg) {
+        const root = sidebarArg || document.querySelector('side-navigation-content') || document;
+        return root.querySelector('.sidenav-with-history-container') ||
+            (root.closest && root.closest('.sidenav-with-history-container')) ||
+            document.querySelector('.sidenav-with-history-container');
+    }
+
+    function isSidebarFullyExpanded(sidebarArg) {
+        const ms = document.querySelector('mat-sidenav');
+        if (ms && isMobileViewport() && !ms.classList.contains('mat-drawer-opened')) {
+            return false;
+        }
+        const swh = getSidenavHistoryContainer(sidebarArg);
+        if (swh) {
+            if (swh.classList.contains('collapsed')) return false;
+            if (swh.classList.contains('expanded')) return true;
+        }
+        const scroller = getLeftSidebarScroller(sidebarArg);
+        return Boolean(scroller && scroller.clientHeight > 0);
+    }
+
+    function isSidebarDrawerOpen(sidebarArg) {
+        const ms = document.querySelector('mat-sidenav');
+        if (ms && isMobileViewport()) {
+            return ms.classList.contains('mat-drawer-opened');
+        }
+        return isSidebarFullyExpanded(sidebarArg);
+    }
+
+    function patchSidebarScrollerResetBlocker(scroller) {
+        if (!scroller || scroller.__gmoScrollToPatched) return;
+        scroller.__gmoScrollToPatched = true;
+
+        const targetObj = scroller.wrappedJSObject || scroller;
+        const origScrollTo = typeof targetObj.scrollTo === 'function'
+            ? targetObj.scrollTo.bind(targetObj)
+            : Element.prototype.scrollTo.bind(scroller);
+        const origScroll = typeof targetObj.scroll === 'function'
+            ? targetObj.scroll.bind(targetObj)
+            : origScrollTo;
+
+        const makeBlocker = (origFn) => function (arg1, arg2) {
+            const top = (typeof arg1 === 'object' && arg1 !== null) ? arg1.top : arg2;
+            // Blocca i reset forzati a top:0 di Gemini all'apertura/chiusura quando l'utente aveva scrollato la lista chat
+            if (top === 0 && savedLeftSidebarScrollTop > 0) {
+                return;
+            }
+            return origFn(arg1, arg2);
+        };
+
+        const blockedScrollTo = makeBlocker(origScrollTo);
+        const blockedScroll = makeBlocker(origScroll);
+
+        try {
+            if (typeof exportFunction === 'function' && scroller.wrappedJSObject) {
+                exportFunction(blockedScrollTo, scroller.wrappedJSObject, { defineAs: 'scrollTo' });
+                exportFunction(blockedScroll, scroller.wrappedJSObject, { defineAs: 'scroll' });
+            } else {
+                scroller.scrollTo = blockedScrollTo;
+                scroller.scroll = blockedScroll;
+            }
+        } catch {
+            // Fallback: la guardia nell'evento scroll gestisce comunque il ripristino istantaneo
+        }
+    }
+
+    function applySavedSidebarScroll(scroller) {
+        if (!scroller || !scroller.isConnected || savedLeftSidebarScrollTop <= 0) return false;
+        if (scroller.clientHeight <= 0 || scroller.scrollHeight <= scroller.clientHeight) return false;
+        const maxScroll = scroller.scrollHeight - scroller.clientHeight;
+        const clamped = Math.min(savedLeftSidebarScrollTop, maxScroll);
+        if (Math.abs(scroller.scrollTop - clamped) > 1) {
+            scroller.scrollTop = clamped;
+        }
+        return maxScroll >= savedLeftSidebarScrollTop - 2;
+    }
+
+    function triggerLeftSidebarScrollRestore(sidebarArg) {
+        userInteractedWithSidebar = false;
+        sidebarOpenGuardUntil = Date.now() + 420;
+        if (savedLeftSidebarScrollTop <= 0) return;
+        const scroller = getLeftSidebarScroller(sidebarArg);
+        if (!scroller) return;
+
+        cancelSidebarScrollRestore();
+        isRestoringSidebarScroll = true;
+
+        const tick = () => {
+            if (!isRestoringSidebarScroll || userInteractedWithSidebar || !scroller.isConnected) return;
+            applySavedSidebarScroll(scroller);
+        };
+
+        tick();
+        sidebarScrollRestoreRafs.push(requestAnimationFrame(() => {
+            tick();
+            sidebarScrollRestoreRafs.push(requestAnimationFrame(tick));
+        }));
+        sidebarScrollRestoreTimers.push(setTimeout(tick, 30));
+        sidebarScrollRestoreTimers.push(setTimeout(tick, 80));
+        sidebarScrollRestoreTimers.push(setTimeout(tick, 170));
+        sidebarScrollRestoreTimers.push(setTimeout(() => {
+            tick();
+            isRestoringSidebarScroll = false;
+        }, 320));
+    }
+
+    function attachLeftSidebarScrollPreserver(sidebar) {
+        const scroller = getLeftSidebarScroller(sidebar);
+        if (!scroller) return;
+
+        patchSidebarScrollerResetBlocker(scroller);
+
+        if (observedLeftSidebarScroller !== scroller) {
+            observedLeftSidebarScroller = scroller;
+
+            scroller.addEventListener('scroll', () => {
+                // Se siamo nella finestra di ripristino (e l'utente non ha toccato), ri-applica subito prima del paint
+                if (isRestoringSidebarScroll && !userInteractedWithSidebar) {
+                    if (savedLeftSidebarScrollTop > 0 && scroller.clientHeight > 0) {
+                        applySavedSidebarScroll(scroller);
+                    }
+                    return;
+                }
+                if (scroller.clientHeight === 0) return;
+                if (!isSidebarFullyExpanded(sidebar)) return;
+                // Ignora un eventuale reset a 0 spuriamente emesso da Gemini subito dopo l'apertura
+                if (scroller.scrollTop === 0 && !userInteractedWithSidebar && Date.now() < sidebarOpenGuardUntil && savedLeftSidebarScrollTop > 0) {
+                    applySavedSidebarScroll(scroller);
+                    return;
+                }
+                savedLeftSidebarScrollTop = scroller.scrollTop;
+            }, { passive: true });
+
+            const onUserManualScroll = () => {
+                userInteractedWithSidebar = true;
+                sidebarOpenGuardUntil = 0;
+                if (isRestoringSidebarScroll) {
+                    cancelSidebarScrollRestore();
+                }
+            };
+            scroller.addEventListener('touchstart', onUserManualScroll, { passive: true });
+            scroller.addEventListener('wheel', onUserManualScroll, { passive: true });
+            scroller.addEventListener('pointerdown', onUserManualScroll, { passive: true });
+        }
+
+        const swh = getSidenavHistoryContainer(sidebar);
+        const ms = document.querySelector('mat-sidenav');
+        const targets = [swh, ms].filter(Boolean);
+
+        if (targets.length > 0 && !leftSidebarOpenStateObserver) {
+            lastKnownLeftSidebarOpen = isSidebarDrawerOpen(sidebar);
+            lastKnownSwhExpanded = Boolean(swh && swh.classList.contains('expanded'));
+
+            leftSidebarOpenStateObserver = new MutationObserver(() => {
+                const nowOpen = isSidebarDrawerOpen(sidebar);
+                const nowSwhExpanded = Boolean(swh && swh.classList.contains('expanded'));
+                const openChanged = nowOpen !== lastKnownLeftSidebarOpen;
+                const swhChanged = nowSwhExpanded !== lastKnownSwhExpanded;
+
+                const prevOpen = lastKnownLeftSidebarOpen;
+                lastKnownLeftSidebarOpen = nowOpen;
+                lastKnownSwhExpanded = nowSwhExpanded;
+
+                const curScroller = getLeftSidebarScroller(sidebar);
+
+                if (openChanged && !nowOpen) {
+                    // Salva la posizione esatta prima che il pannello si chiuda
+                    if (curScroller && curScroller.clientHeight > 0 && !isRestoringSidebarScroll && prevOpen) {
+                        savedLeftSidebarScrollTop = curScroller.scrollTop;
+                    }
+                    cancelSidebarScrollRestore();
+                    return;
+                }
+
+                // Ripristina sia appena il drawer inizia ad aprirsi sia nell'istante in cui .expanded espande scrollHeight
+                if ((openChanged && nowOpen) || (swhChanged && nowSwhExpanded && nowOpen)) {
+                    triggerLeftSidebarScrollRestore(sidebar);
+                }
+            });
+
+            for (const target of targets) {
+                leftSidebarOpenStateObserver.observe(target, { attributes: true, attributeFilter: ['class'] });
+            }
+        }
     }
 
     function extractNativeChatInfo(itemEl) {
@@ -7443,6 +7677,7 @@
         }
 
         attachSidebarResizeWatcher(sidebar);
+        attachLeftSidebarScrollPreserver(sidebar);
         mountTrashNavButton(sidebar);
 
         const section = buildFoldersSection();
@@ -7473,6 +7708,10 @@
     let notebookResizeObserver = null;
     let observedNotebookSection = null;
 
+    function getNotebookPlaceholderStorageKey() {
+        return isMobileViewport() ? 'gmo_nb_placeholder_h_m' : 'gmo_nb_placeholder_h_d';
+    }
+
     function updateNotebookPlaceholderHeight(nbSec) {
         if (!nbSec || !nbSec.isConnected) return;
         const nbRect = nbSec.getBoundingClientRect();
@@ -7485,7 +7724,7 @@
         if (totalH > 0) {
             const val = totalH.toFixed(2);
             document.documentElement.style.setProperty('--gmo-nb-placeholder-h', `${val}px`);
-            try { sessionStorage.setItem('gmo_nb_placeholder_h', val); } catch { /* ignore */ }
+            try { sessionStorage.setItem(getNotebookPlaceholderStorageKey(), val); } catch { /* ignore */ }
         }
     }
 
@@ -7651,7 +7890,7 @@
     function init() {
         injectStyles();
         try {
-            const cachedNbH = sessionStorage.getItem('gmo_nb_placeholder_h');
+            const cachedNbH = sessionStorage.getItem(getNotebookPlaceholderStorageKey());
             if (cachedNbH && Number(cachedNbH) > 0) {
                 document.documentElement.style.setProperty('--gmo-nb-placeholder-h', `${Number(cachedNbH)}px`);
             }
