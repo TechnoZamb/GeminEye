@@ -5,7 +5,7 @@ compatibility_date = "2026-01-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "gemini-folders-db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "c240d85b-8fbb-47c3-9ac9-9f7d008018ab"
 
 [vars]
 # Google OAuth 2.0 Web Application Client ID (from Google Cloud Console)

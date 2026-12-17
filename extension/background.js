@@ -108,9 +108,10 @@ async function syncPull() {
         return { ok: false, unauthenticated: true };
     }
     const { WORKER_API_URL } = getConfig();
-    const res = await fetch(`${WORKER_API_URL.replace(/\/+$/, '')}/sync`, {
+    const res = await fetch(`${WORKER_API_URL.replace(/\/+$/, '')}/sync?_t=${Date.now()}`, {
         method: 'GET',
-        headers: { Authorization: `Bearer ${session.token}` }
+        headers: { Authorization: `Bearer ${session.token}` },
+        cache: 'no-store'
     });
     if (res.status === 401) {
         await storageRemove([AUTH_STORAGE_KEY]);

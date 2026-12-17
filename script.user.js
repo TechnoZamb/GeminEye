@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gemini - Indice Messaggi & Cartelle
 // @namespace    https://gemini.google.com/
-// @version      2.15.3
+// @version      2.15.8
 // @description  Aggiunge una sidebar chiudibile a destra con l'indice dei prompt, comprime le risposte e aggiunge Cartelle colorate, Cestino 30gg e sync cloud nella sidebar sinistra di Gemini
 // @icon         https://www.gstatic.com/lamda/images/gemini_sparkle_aurora_33f86dc0c0257da337c63.svg
 // @match        https://gemini.google.com/*
@@ -14,6 +14,9 @@
 (function () {
     'use strict';
 
+    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version)
+        || ((globalThis.browser || globalThis.chrome)?.runtime?.getManifest?.().version)
+        || '2.15.8';
     const OUTLINE_STORAGE_KEY = 'gm_gemini_outline_open';
     const FOLDERS_STORAGE_KEY = 'gm_gemini_folders_v1';
     const SYNC_API_URL = 'https://gemini-sync-api.zambitofrancesco03.workers.dev/';
@@ -735,6 +738,24 @@
         .gmo-sec-toggle:focus-visible .gmo-sec-chevron-icon,
         #gmo-folders-section.gmo-sec-collapsed .gmo-sec-chevron-icon {
             opacity: 1;
+        }
+
+        .gmo-sec-version {
+            font-family: "Google Sans Flex", "Google Sans", Roboto, sans-serif;
+            font-size: 11px;
+            font-weight: 400;
+            line-height: 1;
+            color: var(--lumi-sys-color--on-surface-variant, var(--gmo-text-muted));
+            margin-inline-start: 6px;
+            opacity: 0;
+            pointer-events: none;
+            white-space: nowrap;
+            transition: opacity 0.2s ease;
+        }
+
+        .gmo-sec-toggle:hover .gmo-sec-version,
+        .gmo-sec-toggle:focus-visible .gmo-sec-version {
+            opacity: 0.55;
         }
 
         .gmo-sec-actions {
@@ -3354,16 +3375,20 @@
 
     function setSyncTooltip(statusText) {
         if (!foldersToggleEl) return;
-        foldersToggleEl.title = statusText;
+        foldersToggleEl.title = `${statusText} • v${SCRIPT_VERSION}`;
     }
 
     function cloudRequest(method, email, bodyStr = null) {
-        const url = `${SYNC_API_URL}?account=${encodeURIComponent(email)}`;
+        const cacheBust = method === 'GET' ? `&_t=${Date.now()}` : '';
+        const url = `${SYNC_API_URL}?account=${encodeURIComponent(email)}${cacheBust}`;
         const headers = {
             Authorization: `Bearer ${SYNC_API_TOKEN}`
         };
         if (method === 'PUT') {
             headers['Content-Type'] = 'application/json';
+        } else {
+            headers['Cache-Control'] = 'no-cache';
+            headers['Pragma'] = 'no-cache';
         }
 
         if (typeof GM_xmlhttpRequest === 'function') {
@@ -3373,6 +3398,7 @@
                     url,
                     headers,
                     data: bodyStr,
+                    nocache: method === 'GET',
                     timeout: 12000,
                     onload: (res) => {
                         if (res.status >= 200 && res.status < 300) {
@@ -5875,8 +5901,14 @@
         foldersChevronEl.dataset.expanded = String(folderState.sectionOpen);
         foldersChevronEl.appendChild(createLumiChevronIcon(folderState.sectionOpen));
 
+        const secVersionEl = document.createElement('span');
+        secVersionEl.className = 'gmo-sec-version';
+        secVersionEl.setAttribute('aria-hidden', 'true');
+        secVersionEl.textContent = `v${SCRIPT_VERSION}`;
+
         foldersToggleEl.appendChild(titleEl);
         foldersToggleEl.appendChild(foldersChevronEl);
+        foldersToggleEl.appendChild(secVersionEl);
 
         const actionsWrap = document.createElement('div');
         actionsWrap.className = 'gmo-sec-actions';
@@ -7795,6 +7827,7 @@
         ensureTrashPanelEl();
         renderTrashPanel();
         trashBackdropEl.classList.add('gmo-open');
+        pullFromCloud(false);
         purgeExpiredTrash();
     }
 

@@ -2,6 +2,9 @@
 (function () {
     'use strict';
 
+    const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version)
+        || ((globalThis.browser || globalThis.chrome)?.runtime?.getManifest?.().version)
+        || '2.15.8';
     const OUTLINE_STORAGE_KEY = 'gm_gemini_outline_open';
     const FOLDERS_STORAGE_KEY = 'gm_gemini_folders_v1';
     const ext = globalThis.browser || globalThis.chrome;
@@ -668,6 +671,24 @@
         .gmo-sec-toggle:focus-visible .gmo-sec-chevron-icon,
         #gmo-folders-section.gmo-sec-collapsed .gmo-sec-chevron-icon {
             opacity: 1;
+        }
+
+        .gmo-sec-version {
+            font-family: "Google Sans Flex", "Google Sans", Roboto, sans-serif;
+            font-size: 11px;
+            font-weight: 400;
+            line-height: 1;
+            color: var(--lumi-sys-color--on-surface-variant, var(--gmo-text-muted));
+            margin-inline-start: 6px;
+            opacity: 0;
+            pointer-events: none;
+            white-space: nowrap;
+            transition: opacity 0.2s ease;
+        }
+
+        .gmo-sec-toggle:hover .gmo-sec-version,
+        .gmo-sec-toggle:focus-visible .gmo-sec-version {
+            opacity: 0.55;
         }
 
         .gmo-sec-actions {
@@ -3288,7 +3309,7 @@
 
     function setSyncTooltip(statusText) {
         if (!foldersToggleEl) return;
-        foldersToggleEl.title = statusText;
+        foldersToggleEl.title = `${statusText} • v${SCRIPT_VERSION}`;
     }
 
     function serializeStateObjectForCloud() {
@@ -5766,8 +5787,14 @@
         foldersChevronEl.dataset.expanded = String(folderState.sectionOpen);
         foldersChevronEl.appendChild(createLumiChevronIcon(folderState.sectionOpen));
 
+        const secVersionEl = document.createElement('span');
+        secVersionEl.className = 'gmo-sec-version';
+        secVersionEl.setAttribute('aria-hidden', 'true');
+        secVersionEl.textContent = `v${SCRIPT_VERSION}`;
+
         foldersToggleEl.appendChild(titleEl);
         foldersToggleEl.appendChild(foldersChevronEl);
+        foldersToggleEl.appendChild(secVersionEl);
 
         const actionsWrap = document.createElement('div');
         actionsWrap.className = 'gmo-sec-actions';
@@ -7686,6 +7713,7 @@
         ensureTrashPanelEl();
         renderTrashPanel();
         trashBackdropEl.classList.add('gmo-open');
+        pullFromCloud(false);
         purgeExpiredTrash();
     }
 
