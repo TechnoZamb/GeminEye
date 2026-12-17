@@ -563,49 +563,44 @@
         #gmo-folders-section {
             display: block;
             width: 100%;
-            margin-top: 0;
+            margin-top: var(--gem-sys-spacing--m, 12px);
             margin-bottom: var(--gem-sys-spacing--m, 12px);
-            padding: var(--gmo-nb-placeholder-h, var(--gem-sys-spacing--m, 12px)) 0 0 0;
+            padding: 0;
             box-sizing: border-box;
             contain: layout style;
             user-select: none;
         }
 
-        expandable-section[storagekey="notebooks"] ~ #gmo-folders-section {
-            padding-top: 0;
-            margin-top: var(--gem-sys-spacing--m, 12px);
-        }
-
-        /* Quando preceduto da .section-divider (12px/16px), evita il doppio spazio e azzera il placeholder */
-        expandable-section[storagekey="notebooks"] ~ .section-divider + #gmo-folders-section,
+        /* Quando preceduto da .section-divider (12px/16px), evita il doppio spazio */
         .section-divider + #gmo-folders-section {
-            padding-top: 0;
             margin-top: 0;
         }
 
-        /* Replica esatta dell'animazione fade-in/out nativa di Notebook e Tutte all'apertura/chiusura della sidebar (desktop e mobile) */
-        .sidenav-with-history-container #gmo-folders-section {
-            opacity: 0;
-            visibility: hidden;
-            transition:
-                opacity var(--chat-opacity-duration, 100ms) var(--opacity-curve, linear) var(--chat-opacity-delay, 0ms),
-                visibility var(--chat-visibility-duration, 100ms);
-        }
+        /* Su desktop (>= 960px) replica il fade-in/out nativo di Notebook e Tutte all'apertura/chiusura della sidebar */
+        @media screen and (min-width: 960px) {
+            .sidenav-with-history-container #gmo-folders-section {
+                opacity: 0;
+                visibility: hidden;
+                transition:
+                    opacity var(--chat-opacity-duration, 100ms) var(--opacity-curve, linear) var(--chat-opacity-delay, 0ms),
+                    visibility var(--chat-visibility-duration, 100ms);
+            }
 
-        .sidenav-with-history-container.collapsed #gmo-folders-section {
-            pointer-events: none;
-        }
+            .sidenav-with-history-container.collapsed #gmo-folders-section {
+                pointer-events: none;
+            }
 
-        .sidenav-with-history-container.expanded.content-loaded #gmo-folders-section {
-            opacity: 1;
-            visibility: visible;
-            pointer-events: auto;
-        }
+            .sidenav-with-history-container.expanded.content-loaded #gmo-folders-section {
+                opacity: 1;
+                visibility: visible;
+                pointer-events: auto;
+            }
 
-        #gmo-folders-section.gmo-sidenav-mini {
-            opacity: 0 !important;
-            visibility: hidden !important;
-            pointer-events: none !important;
+            #gmo-folders-section.gmo-sidenav-mini {
+                opacity: 0 !important;
+                visibility: hidden !important;
+                pointer-events: none !important;
+            }
         }
 
         .gmo-sec-header {
@@ -2325,6 +2320,37 @@
                 display: block !important;
             }
 
+            /* Drawer sinistro virtuale su mobile: mantiene Angular idratato e anima solo via GPU translate3d + opacity (60/120fps, 0ms JS) */
+            /* Usa visibility: visible (mai hidden!) perché visibility:hidden fa azzerare scrollTop a infinite-scroller */
+            body.gmo-left-virtual:not(.gmo-left-virtual-open) mat-sidenav {
+                transform: translate3d(-100%, 0, 0) !important;
+                visibility: visible !important;
+                pointer-events: none !important;
+                box-shadow: none !important;
+                transition: transform 0.24s cubic-bezier(0.2, 0, 0, 1) !important;
+            }
+
+            body.gmo-left-virtual:not(.gmo-left-virtual-open) .mat-drawer-backdrop {
+                opacity: 0 !important;
+                visibility: hidden !important;
+                pointer-events: none !important;
+                transition: opacity 0.22s cubic-bezier(0.2, 0, 0, 1), visibility 0.22s !important;
+            }
+
+            body.gmo-left-virtual.gmo-left-virtual-open mat-sidenav {
+                transform: translate3d(0, 0, 0) !important;
+                visibility: visible !important;
+                pointer-events: auto !important;
+                transition: transform 0.24s cubic-bezier(0.2, 0, 0, 1) !important;
+            }
+
+            body.gmo-left-virtual.gmo-left-virtual-open .mat-drawer-backdrop {
+                opacity: 1 !important;
+                visibility: visible !important;
+                pointer-events: auto !important;
+                transition: opacity 0.22s cubic-bezier(0.2, 0, 0, 1), visibility 0.22s !important;
+            }
+
             /* Blocca lo scorrimento verticale della chat durante uno swipe orizzontale sui pannelli */
             body.gmo-swipe-locking infinite-scroller {
                 touch-action: none !important;
@@ -3404,8 +3430,10 @@
         return icon;
     }
 
+    const mobileViewportMq = window.matchMedia('(max-width: 959px)');
+
     function isMobileViewport() {
-        return window.matchMedia('(max-width: 959px)').matches;
+        return mobileViewportMq.matches;
     }
 
     function ensureNativeIcon() {
@@ -3423,11 +3451,14 @@
 
     let mobileInputHeightObserver = null;
     let observedInputContainer = null;
+    let lastMobileStickyBottom = -1;
 
     function syncMobileInputHeight() {
+        if (!isMobileViewport()) return;
         const inp = document.querySelector('input-container');
         if (!inp) return;
         const update = () => {
+            if (!isMobileViewport()) return;
             const iRect = inp.getBoundingClientRect();
             if (iRect.height <= 0) return;
             const scroller = document.querySelector('infinite-scroller.chat-history');
@@ -3450,7 +3481,11 @@
             } else {
                 stickyBottom = Math.round(iRect.height + fabGapAboveInput - 20);
             }
-            document.documentElement.style.setProperty('--gmo-mobile-sticky-bottom', `${Math.max(8, stickyBottom)}px`);
+            const nextVal = Math.max(8, stickyBottom);
+            if (nextVal !== lastMobileStickyBottom) {
+                lastMobileStickyBottom = nextVal;
+                document.documentElement.style.setProperty('--gmo-mobile-sticky-bottom', `${nextVal}px`);
+            }
         };
         if (observedInputContainer !== inp) {
             if (mobileInputHeightObserver) mobileInputHeightObserver.disconnect();
@@ -3461,11 +3496,12 @@
                 const scroller = document.querySelector('infinite-scroller.chat-history');
                 if (scroller) mobileInputHeightObserver.observe(scroller);
             }
+            update();
         }
-        update();
     }
 
     function ensureMobileOpenButton() {
+        if (!isMobileViewport()) return;
         syncMobileInputHeight();
         if (!mobileOpenBtn) {
             mobileOpenBtn = document.createElement('button');
@@ -3513,7 +3549,34 @@
         return null;
     }
 
+    let bypassVirtualLeftClick = false;
+    let leftPrewarmTimer = null;
+    let lastUserTypingAt = 0;
+
+    function isLeftVirtualHydrated() {
+        if (!isMobileViewport()) return false;
+        const ms = document.querySelector('mat-sidenav');
+        return Boolean(
+            ms &&
+            ms.classList.contains('mat-drawer-opened') &&
+            document.body.classList.contains('gmo-left-virtual')
+        );
+    }
+
+    function syncMainContentAriaHidden(leftIsVisuallyOpen) {
+        const bsc = document.querySelector('bard-sidenav-content');
+        if (!bsc) return;
+        if (leftIsVisuallyOpen) {
+            bsc.setAttribute('aria-hidden', 'true');
+        } else {
+            bsc.removeAttribute('aria-hidden');
+        }
+    }
+
     function isLeftSidenavOpen() {
+        if (isLeftVirtualHydrated()) {
+            return document.body.classList.contains('gmo-left-virtual-open');
+        }
         const ms = document.querySelector('mat-sidenav');
         if (ms) {
             return ms.classList.contains('mat-drawer-opened');
@@ -3533,21 +3596,192 @@
         return false;
     }
 
+    function clickNativeMenuButtonBypassingVirtual() {
+        const menuBtn = findLeftSidenavMenuButton();
+        if (!menuBtn) return false;
+        bypassVirtualLeftClick = true;
+        try {
+            menuBtn.click();
+        } finally {
+            bypassVirtualLeftClick = false;
+        }
+        return true;
+    }
+
     function setLeftSidenavOpen(wantOpen) {
+        if (isLeftVirtualHydrated()) {
+            document.body.classList.toggle('gmo-left-virtual-open', Boolean(wantOpen));
+            syncMainContentAriaHidden(Boolean(wantOpen));
+            return;
+        }
+
+        if (isMobileViewport() && wantOpen) {
+            const ms = document.querySelector('mat-sidenav');
+            if (ms && !ms.classList.contains('mat-drawer-opened')) {
+                document.body.classList.add('gmo-left-virtual', 'gmo-left-virtual-open');
+                clickNativeMenuButtonBypassingVirtual();
+                syncMainContentAriaHidden(true);
+                return;
+            }
+        }
+
         if (isLeftSidenavOpen() === wantOpen) return;
 
         if (!wantOpen) {
             const backdrop = document.querySelector('.mat-drawer-backdrop.mat-drawer-shown, .sidenav-backdrop');
             if (backdrop && backdrop.getBoundingClientRect().width > 0) {
-                backdrop.click();
+                bypassVirtualLeftClick = true;
+                try {
+                    backdrop.click();
+                } finally {
+                    bypassVirtualLeftClick = false;
+                }
                 if (!isLeftSidenavOpen()) return;
             }
         }
 
-        const menuBtn = findLeftSidenavMenuButton();
-        if (menuBtn) {
-            menuBtn.click();
+        clickNativeMenuButtonBypassingVirtual();
+    }
+
+    function warmLeftSidenavOffscreen(attempt = 0) {
+        if (!isMobileViewport()) return;
+        const ms = document.querySelector('mat-sidenav');
+        if (!ms) {
+            if (attempt < 12) scheduleLeftSidenavPrewarm(500, attempt + 1);
+            return;
         }
+        if (ms.classList.contains('mat-drawer-opened')) {
+            document.body.classList.add('gmo-left-virtual');
+            if (!document.body.classList.contains('gmo-left-virtual-open')) {
+                syncMainContentAriaHidden(false);
+                triggerLeftSidebarScrollRestore();
+            }
+            return;
+        }
+        // Rimanda solo se l'utente sta davvero scrivendo ora (ignora l'auto-focus iniziale di Gemini su rich-textarea)
+        if (Date.now() - lastUserTypingAt < 2500) {
+            if (attempt < 12) scheduleLeftSidenavPrewarm(1000, attempt + 1);
+            return;
+        }
+        if (document.querySelector('#gmo-folder-modal-backdrop.gmo-open, #gmo-archive-backdrop.gmo-open, #gmo-trash-backdrop.gmo-open')) {
+            return;
+        }
+
+        document.body.classList.add('gmo-left-virtual');
+        document.body.classList.remove('gmo-left-virtual-open');
+        const prevActive = document.activeElement;
+        const clicked = clickNativeMenuButtonBypassingVirtual();
+
+        if (!clicked) {
+            if (attempt < 12) scheduleLeftSidenavPrewarm(500, attempt + 1);
+            return;
+        }
+
+        // Verifica che Angular abbia davvero idratato e aperto mat-sidenav (su SSR i primi click vengono ignorati finché Angular non è pronto)
+        setTimeout(() => {
+            if (!isMobileViewport()) return;
+            if (!ms.classList.contains('mat-drawer-opened')) {
+                if (attempt < 12) {
+                    scheduleLeftSidenavPrewarm(500, attempt + 1);
+                }
+                return;
+            }
+            if (!document.body.classList.contains('gmo-left-virtual-open')) {
+                const curFocus = document.activeElement;
+                if (curFocus && curFocus.closest && curFocus.closest('mat-sidenav') && typeof curFocus.blur === 'function') {
+                    curFocus.blur();
+                    if (prevActive && prevActive !== document.body && prevActive.isConnected && !prevActive.closest('mat-sidenav') && typeof prevActive.focus === 'function') {
+                        try { prevActive.focus({ preventScroll: true }); } catch { /* ignore */ }
+                    }
+                }
+                syncMainContentAriaHidden(false);
+                triggerLeftSidebarScrollRestore();
+            }
+        }, 250);
+    }
+
+    function scheduleLeftSidenavPrewarm(delayMs = 800, attempt = 0) {
+        if (!isMobileViewport()) return;
+        if (leftPrewarmTimer) clearTimeout(leftPrewarmTimer);
+        leftPrewarmTimer = setTimeout(() => {
+            leftPrewarmTimer = null;
+            warmLeftSidenavOffscreen(attempt);
+        }, delayMs);
+    }
+
+    function setupMobileVirtualLeftDrawer() {
+        const markTyping = () => { lastUserTypingAt = Date.now(); };
+        document.addEventListener('keydown', markTyping, { passive: true, capture: true });
+        document.addEventListener('input', markTyping, { passive: true, capture: true });
+        // Intercetta i click su hamburger, backdrop e X per aprire/chiudere istantaneamente via GPU senza smontare Angular
+        document.addEventListener('click', (e) => {
+            if (bypassVirtualLeftClick || !isMobileViewport()) return;
+            const target = e.target && e.target.nodeType === 1 ? e.target : null;
+            if (!target) return;
+
+            if (isLeftVirtualHydrated()) {
+                // 1. Click sul backdrop -> chiudi virtualmente
+                if (target.closest('.mat-drawer-backdrop')) {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    setLeftSidenavOpen(false);
+                    return;
+                }
+
+                // 2. Click sul pulsante hamburger in alto a sinistra -> toggle virtuale istantaneo
+                const menuBtn = findLeftSidenavMenuButton();
+                if (menuBtn && (target === menuBtn || menuBtn.contains(target))) {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    setLeftSidenavOpen(!document.body.classList.contains('gmo-left-virtual-open'));
+                    return;
+                }
+
+                // 3. Click sul pulsante X dentro mat-sidenav -> chiudi virtualmente
+                const ms = target.closest('mat-sidenav');
+                if (ms) {
+                    const closeBtn = target.closest(
+                        'button[aria-label*="Chiudi barra" i], ' +
+                        'button[aria-label*="Close side" i], ' +
+                        'button[aria-label*="Chiudi menu" i], ' +
+                        'button[aria-label*="Close menu" i]'
+                    ) || (target.closest('button') && target.closest('button').querySelector('mat-icon[fonticon="close"], mat-icon[data-mat-icon-name="close"]')
+                        ? target.closest('button')
+                        : null);
+                    if (closeBtn && !closeBtn.closest('#gmo-folders-section, #gmo-trash-nav-item, .gmo-folder-chat-remove')) {
+                        e.preventDefault();
+                        e.stopImmediatePropagation();
+                        setLeftSidenavOpen(false);
+                        return;
+                    }
+
+                    // 4. Click su una chat / Nuova chat / voce di navigazione -> chiudi subito il drawer virtuale e lascia navigare
+                    if (target.closest('a[href], .gmo-folder-chat-item, #gmo-trash-nav-item, side-nav-action-button, [data-test-id="new-chat-button"]')) {
+                        if (!target.closest('.gmo-folder-chat-remove, .gmo-folder-act-btn, [data-test-id="actions-menu-button"]')) {
+                            setLeftSidenavOpen(false);
+                        }
+                    }
+                }
+            } else {
+                // Prima apertura tramite hamburger prima del prewarm: abilita modalità virtuale
+                const menuBtn = findLeftSidenavMenuButton();
+                if (menuBtn && (target === menuBtn || menuBtn.contains(target))) {
+                    document.body.classList.add('gmo-left-virtual', 'gmo-left-virtual-open');
+                }
+            }
+        }, true);
+
+        // Pulisci stato virtuale se si passa da viewport mobile a desktop
+        window.addEventListener('resize', () => {
+            if (!isMobileViewport()) {
+                document.body.classList.remove('gmo-left-virtual', 'gmo-left-virtual-open');
+            } else {
+                scheduleLeftSidenavPrewarm(700);
+            }
+        });
+
+        // Pre-idrata silenziosamente mat-sidenav off-screen poco dopo il caricamento su mobile
+        scheduleLeftSidenavPrewarm(900);
     }
 
     let isMobileDrawerDragging = false;
@@ -3634,10 +3868,14 @@
             if (ms) {
                 ms.style.removeProperty('transition');
                 ms.style.removeProperty('transform');
+                ms.style.removeProperty('visibility');
+                ms.style.removeProperty('pointer-events');
             }
             if (bd) {
                 bd.style.removeProperty('transition');
                 bd.style.removeProperty('opacity');
+                bd.style.removeProperty('visibility');
+                bd.style.removeProperty('pointer-events');
             }
         }
 
@@ -3685,9 +3923,11 @@
                 }
 
                 ms.style.setProperty('transition', 'none', 'important');
+                ms.style.setProperty('visibility', 'visible', 'important');
                 ms.style.setProperty('transform', `translate3d(${Math.round(offsetPx)}px, 0, 0)`, 'important');
                 if (bd) {
                     bd.style.setProperty('transition', 'none', 'important');
+                    bd.style.setProperty('visibility', 'visible', 'important');
                     bd.style.setProperty('opacity', progress.toFixed(3), 'important');
                 }
             }
@@ -3818,24 +4058,29 @@
                 isMobileDrawerDragging = true;
                 document.body.classList.add('gmo-swipe-locking');
 
-                // Se stiamo aprendo il drawer sinistro nativo, lo blocchiamo fuori schermo
-                // e attiviamo subito lo stato Angular così tutto il contenuto (cartelle e chat) segue il dito
+                // Se il drawer sinistro è già idratato in modalità virtuale, ZERO chiamate Angular (60/120fps puri su GPU!)
+                // Solo se non era ancora idratato, attiva Angular una volta off-screen
                 if (state.mode === 'open-left' && state.leftEl) {
                     const ms = state.leftEl;
                     const bd = state.leftBackdrop;
                     const w = state.leftWidth;
                     ms.style.setProperty('transition', 'none', 'important');
+                    ms.style.setProperty('visibility', 'visible', 'important');
                     ms.style.setProperty('transform', `translate3d(-${w}px, 0, 0)`, 'important');
                     if (bd) {
                         bd.style.setProperty('transition', 'none', 'important');
+                        bd.style.setProperty('visibility', 'visible', 'important');
                         bd.style.setProperty('opacity', '0', 'important');
                     }
-                    setLeftSidenavOpen(true);
-                    triggerLeftSidebarScrollRestore();
-                    if (!state.leftBackdrop) {
-                        state.leftBackdrop = document.querySelector('.mat-drawer-backdrop');
+                    if (!isLeftVirtualHydrated()) {
+                        document.body.classList.add('gmo-left-virtual');
+                        clickNativeMenuButtonBypassingVirtual();
+                        triggerLeftSidebarScrollRestore();
+                        if (!state.leftBackdrop) {
+                            state.leftBackdrop = document.querySelector('.mat-drawer-backdrop');
+                        }
+                        state.leftOpenedForDrag = true;
                     }
-                    state.leftOpenedForDrag = true;
                 }
             }
 
@@ -3888,6 +4133,23 @@
             if (cur.draggingLeft || cur.leftOpenedForDrag) {
                 const ms = cur.leftEl;
                 const bd = cur.leftBackdrop;
+
+                if (isLeftVirtualHydrated()) {
+                    // Percorso veloce GPU-only: rimuove transition inline, forza commit del frame corrente, poi lascia scivolare la classe CSS
+                    if (ms) ms.style.removeProperty('transition');
+                    if (bd) bd.style.removeProperty('transition');
+                    if (ms) void ms.offsetWidth;
+                    clearLeftDragInlineStyles(ms, bd);
+
+                    if (cur.mode === 'open-left') {
+                        setLeftSidenavOpen(Boolean(triggered && dx > 0));
+                    } else if (cur.mode === 'close-left') {
+                        setLeftSidenavOpen(!(triggered && dx < 0));
+                    }
+                    endDragDeferral(260);
+                    return;
+                }
+
                 const snapTransition = 'transform 0.24s cubic-bezier(0.2, 0, 0, 1)';
                 if (ms) ms.style.setProperty('transition', snapTransition, 'important');
                 if (bd) bd.style.setProperty('transition', 'opacity 0.22s cubic-bezier(0.2, 0, 0, 1)', 'important');
@@ -4039,7 +4301,8 @@
     }
 
     function isActivelyStreaming() {
-        const stopEls = document.querySelectorAll(STREAMING_STOP_SELECTOR);
+        const scope = document.querySelector('input-container, .input-area-container') || document;
+        const stopEls = scope.querySelectorAll(STREAMING_STOP_SELECTOR);
         if (stopEls.length === 0) return false;
         for (const el of stopEls) {
             if (typeof el.checkVisibility === 'function') {
@@ -4217,8 +4480,8 @@
             const isLast = idx === lastIdx;
             const alreadySettled = settledResponses.has(el);
 
-            // Salta l'ispezione pesante sulle risposte già stabilizzate (non l'ultima)
-            if (alreadySettled && !isLast) {
+            // Salta l'ispezione pesante sulle risposte già stabilizzate (anche l'ultima se lo streaming è finito)
+            if (alreadySettled && (!isLast || !streamingNow)) {
                 continue;
             }
 
@@ -4759,6 +5022,9 @@
     }
 
     function isSidebarFullyExpanded(sidebarArg) {
+        if (isLeftVirtualHydrated() && !document.body.classList.contains('gmo-left-virtual-open')) {
+            return false;
+        }
         const ms = document.querySelector('mat-sidenav');
         if (ms && isMobileViewport() && !ms.classList.contains('mat-drawer-opened')) {
             return false;
@@ -4922,6 +5188,11 @@
                         savedLeftSidebarScrollTop = curScroller.scrollTop;
                     }
                     cancelSidebarScrollRestore();
+                    // Se Angular ha chiuso nativamente mat-sidenav (es. dopo click su una chat), ri-idrata off-screen
+                    if (isMobileViewport() && ms && !ms.classList.contains('mat-drawer-opened')) {
+                        document.body.classList.remove('gmo-left-virtual-open');
+                        scheduleLeftSidenavPrewarm(600);
+                    }
                     return;
                 }
 
@@ -4937,7 +5208,18 @@
         }
     }
 
+    const nativeChatInfoCache = new WeakMap();
+
     function extractNativeChatInfo(itemEl) {
+        const cached = nativeChatInfoCache.get(itemEl);
+        if (cached && cached.linkEl && cached.linkEl.isConnected) {
+            const curHref = cached.linkEl.getAttribute('href') || '';
+            const curAria = cached.linkEl.getAttribute('aria-label') || '';
+            if (curHref === cached.cachedHref && curAria === cached.cachedAria && curAria) {
+                return cached;
+            }
+        }
+
         let href = itemEl.getAttribute('href');
         const innerLink = href ? itemEl : itemEl.querySelector('a[href*="/app/"], a[href]');
         if (!href && innerLink) {
@@ -4966,8 +5248,9 @@
             (innerLink ? innerLink.querySelector('span:not(.gmo-chat-dot):not(.mat-mdc-button-touch-target):not(.mat-mdc-button-persistent-ripple)') : null);
 
         let title = '';
-        if (innerLink && innerLink.getAttribute('aria-label')) {
-            title = innerLink.getAttribute('aria-label').replace(/\s+/g, ' ').trim();
+        const rawAria = innerLink ? (innerLink.getAttribute('aria-label') || '') : '';
+        if (rawAria) {
+            title = rawAria.replace(/\s+/g, ' ').trim();
         }
         if (!title && titleEl) {
             if (titleEl !== itemEl && !titleEl.querySelector('button, mat-icon, svg')) {
@@ -4980,7 +5263,21 @@
         }
         if (!title) title = 'Chat senza titolo';
 
-        return { id, url, title, el: itemEl, linkEl: innerLink || null, labelAndBadgeEl, titleEl };
+        const info = {
+            id,
+            url,
+            title,
+            el: itemEl,
+            linkEl: innerLink || null,
+            labelAndBadgeEl,
+            titleEl,
+            cachedHref: href || '',
+            cachedAria: rawAria
+        };
+        if (innerLink && rawAria) {
+            nativeChatInfoCache.set(itemEl, info);
+        }
+        return info;
     }
 
     function findFirstVisibleTextNode(root) {
@@ -6489,7 +6786,7 @@
             }
         };
 
-        document.addEventListener('pointerdown', (e) => captureTargetChat(e.target), true);
+        document.addEventListener('pointerdown', (e) => captureTargetChat(e.target), { capture: true, passive: true });
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' || e.key === ' ') {
                 captureTargetChat(e.target);
@@ -7589,49 +7886,7 @@
             }
         }
 
-        if (point && point.notebookSectionEl) {
-            watchNotebookPlaceholderHeight(point.notebookSectionEl);
-        }
-
         syncNativeChatList(sidebar);
-    }
-
-    let notebookResizeObserver = null;
-    let observedNotebookSection = null;
-
-    function getNotebookPlaceholderStorageKey() {
-        return isMobileViewport() ? 'gmo_nb_placeholder_h_m' : 'gmo_nb_placeholder_h_d';
-    }
-
-    function updateNotebookPlaceholderHeight(nbSec) {
-        if (!nbSec || !nbSec.isConnected) return;
-        const nbRect = nbSec.getBoundingClientRect();
-        if (nbRect.height <= 0) return;
-        const nextEl = nbSec.nextElementSibling;
-        const divH = (nextEl && nextEl.classList.contains('section-divider'))
-            ? nextEl.getBoundingClientRect().height
-            : 0;
-        const totalH = nbRect.height + divH;
-        if (totalH > 0) {
-            const val = totalH.toFixed(2);
-            document.documentElement.style.setProperty('--gmo-nb-placeholder-h', `${val}px`);
-            try { sessionStorage.setItem(getNotebookPlaceholderStorageKey(), val); } catch { /* ignore */ }
-        }
-    }
-
-    function watchNotebookPlaceholderHeight(nbSec) {
-        updateNotebookPlaceholderHeight(nbSec);
-        if (observedNotebookSection === nbSec) return;
-        observedNotebookSection = nbSec;
-        if (notebookResizeObserver) notebookResizeObserver.disconnect();
-        if (typeof ResizeObserver === 'function') {
-            notebookResizeObserver = new ResizeObserver(() => {
-                if (!isMobileDrawerDragging) {
-                    updateNotebookPlaceholderHeight(nbSec);
-                }
-            });
-            notebookResizeObserver.observe(nbSec);
-        }
     }
 
     /* =========================================================================
@@ -7711,13 +7966,14 @@
             return;
         }
 
-        let chatDirty = false;
-        let sidebarDirty = false;
-
-        if (location.pathname !== currentPath) {
-            chatDirty = true;
-            sidebarDirty = true;
+        const watchingMenu = Boolean(lastContextMenuChat && (Date.now() - lastContextMenuAt) < 4000);
+        const routeChanged = location.pathname !== currentPath;
+        if (!watchingMenu && !routeChanged && chatSyncTimer && sidebarSyncTimer) {
+            return;
         }
+
+        let chatDirty = routeChanged;
+        let sidebarDirty = routeChanged;
 
         for (let i = 0; i < mutations.length; i++) {
             const m = mutations[i];
@@ -7726,8 +7982,7 @@
 
             // Intercetta solo l'apertura del menu contestuale (⋮) di una chat (sidebar o top-bar popover mobile) senza rallentare altri overlay
             if (
-                lastContextMenuChat &&
-                (Date.now() - lastContextMenuAt) < 4000 &&
+                watchingMenu &&
                 m.addedNodes.length > 0 &&
                 target.closest &&
                 target.closest('.cdk-overlay-container, conversation-actions-icon, .cdk-overlay-popover')
@@ -7752,11 +8007,15 @@
 
             // Classifica la mutazione: controlla PRIMA la sidebar sinistra (che può contenere un proprio infinite-scroller)
             if (
+                !sidebarDirty &&
+                !sidebarSyncTimer &&
                 target.closest &&
                 target.closest('bard-sidenav, side-navigation-content, mat-sidenav, conversations-list, [data-test-id="side-nav"]')
             ) {
                 sidebarDirty = true;
             } else if (
+                !chatDirty &&
+                !chatSyncTimer &&
                 target.closest &&
                 target.closest('chat-window, infinite-scroller, user-query, model-response, main')
             ) {
@@ -7771,7 +8030,7 @@
                 sidebarDirty = true;
             }
 
-            if (chatDirty && sidebarDirty) break;
+            if (!watchingMenu && (chatDirty || chatSyncTimer) && (sidebarDirty || sidebarSyncTimer)) break;
         }
 
         if (chatDirty) scheduleChatSync();
@@ -7780,18 +8039,13 @@
 
     function init() {
         injectStyles();
-        try {
-            const cachedNbH = sessionStorage.getItem(getNotebookPlaceholderStorageKey());
-            if (cachedNbH && Number(cachedNbH) > 0) {
-                document.documentElement.style.setProperty('--gmo-nb-placeholder-h', `${Number(cachedNbH)}px`);
-            }
-        } catch { /* ignore */ }
         currentAccountEmail = detectAccountEmail();
         folderState = loadFolderState();
         initAccountVerificationCaches();
         rebuildChatIndex();
 
         buildRightSidebarUI();
+        setupMobileVirtualLeftDrawer();
         setupMobileSwipeGestures();
         setupNativeChatContextMenuHook();
         syncMessages();
