@@ -691,6 +691,33 @@
             opacity: 0.55;
         }
 
+        .gmo-sync-dot {
+            width: 7px;
+            height: 7px;
+            min-width: 7px;
+            border-radius: 50%;
+            margin-inline-end: 4px;
+            background: var(--lumi-sys-color--on-surface-variant, var(--gmo-text-muted));
+            opacity: 0.55;
+            flex-shrink: 0;
+            transition: background-color 0.2s ease, opacity 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .gmo-sync-dot.gmo-sync-synced {
+            background: #34a853;
+            opacity: 0.92;
+        }
+
+        .gmo-sync-dot.gmo-sync-paused {
+            background: #fbbc04;
+            opacity: 0.95;
+        }
+
+        .gmo-sync-dot.gmo-sync-error {
+            background: #ea4335;
+            opacity: 0.95;
+        }
+
         .gmo-sec-actions {
             display: flex;
             align-items: center;
@@ -3312,6 +3339,20 @@
         foldersToggleEl.title = `${statusText} • v${SCRIPT_VERSION}`;
     }
 
+    let currentSyncState = 'idle'; // 'synced' | 'paused' | 'error' | 'idle'
+    let currentSyncDetail = 'Stato sync: Verifica in corso…';
+    let syncDotEl = null;
+
+    function setSyncState(state, detailText) {
+        currentSyncState = state || 'idle';
+        currentSyncDetail = detailText || '';
+        setSyncTooltip(currentSyncDetail || 'Cartelle');
+        if (syncDotEl) {
+            syncDotEl.className = `gmo-sync-dot gmo-sync-${currentSyncState}`;
+            syncDotEl.title = currentSyncDetail;
+        }
+    }
+
     function serializeStateObjectForCloud() {
         return {
             version: 1,
@@ -3337,17 +3378,31 @@
     }
 
     async function pushToCloud() {
+        const email = currentAccountEmail || detectAccountEmail();
+        if (!email) {
+            setSyncState('idle', 'Stato sync: Account Gemini non rilevato');
+            return;
+        }
+        currentAccountEmail = email;
+
         try {
-            const res = await sendBgMessage({ type: 'SYNC_PUSH', payload: serializeStateObjectForCloud() });
+            const res = await sendBgMessage({
+                type: 'SYNC_PUSH',
+                accountEmail: email,
+                payload: serializeStateObjectForCloud()
+            });
             if (res.unauthenticated) {
-                setSyncTooltip("Cartelle • Accedi dall'icona estensione per sync cloud");
+                const msg = res.reason === 'token_expired'
+                    ? `Stato sync: Sessione scaduta per ${email} — riaccedi dall'estensione`
+                    : `Stato sync: In pausa — accedi con ${email} dall'estensione`;
+                setSyncState('paused', msg);
                 return;
             }
             if (!res.ok) throw new Error(res.error || 'Errore sync');
-            setSyncTooltip('Cartelle • Sincronizzato su Cloudflare D1');
+            setSyncState('synced', `Stato sync: Attivo (${email})`);
         } catch (err) {
             console.warn('[Gemini Cartelle Sync] Errore PUT:', err);
-            setSyncTooltip('Cartelle • Errore sincronizzazione');
+            setSyncState('error', `Stato sync: Errore salvataggio (${email})`);
         }
     }
 
@@ -3360,6 +3415,13 @@
     }
 
     async function pullFromCloud(force = false) {
+        const email = currentAccountEmail || detectAccountEmail();
+        if (!email) {
+            setSyncState('idle', 'Stato sync: Account Gemini non rilevato');
+            return;
+        }
+        currentAccountEmail = email;
+
         const now = Date.now();
         if (!force && (cloudSyncInFlight || (now - lastCloudPullAt < SYNC_PULL_COOLDOWN_MS))) {
             return;
@@ -3370,9 +3432,15 @@
         lastCloudPullAt = now;
 
         try {
-            const res = await sendBgMessage({ type: 'SYNC_PULL' });
+            const res = await sendBgMessage({
+                type: 'SYNC_PULL',
+                accountEmail: email
+            });
             if (res.unauthenticated) {
-                setSyncTooltip("Cartelle • Accedi dall'icona estensione per sync cloud");
+                const msg = res.reason === 'token_expired'
+                    ? `Stato sync: Sessione scaduta per ${email} — riaccedi dall'estensione`
+                    : `Stato sync: In pausa — accedi con ${email} dall'estensione`;
+                setSyncState('paused', msg);
                 return;
             }
             if (!res.ok) throw new Error(res.error || 'Errore sync');
@@ -3380,7 +3448,7 @@
             const remote = normalizeFolderState(res.data || {});
             const remoteIsUninitialized = remote.updatedAt === 0 && remote.folders.length === 0 && remote.trash.length === 0;
             const localHasData = folderState.folders.length > 0 || folderState.trash.length > 0;
-            const label = (res.user && res.user.email) ? res.user.email : 'cloud';
+            const label = (res.user && res.user.email) ? res.user.email : email;
 
             if (remoteIsUninitialized && localHasData) {
                 if (!folderState.updatedAt) folderState.updatedAt = Date.now();
@@ -3398,17 +3466,17 @@
                 if (trashBackdropEl && trashBackdropEl.classList.contains('gmo-open')) {
                     renderTrashPanel();
                 }
-                setSyncTooltip(`Cartelle • Sincronizzato (${label})`);
+                setSyncState('synced', `Stato sync: Attivo (${label})`);
             } else if (folderState.updatedAt > remote.updatedAt && localHasData) {
                 await pushToCloud();
             } else {
-                setSyncTooltip(`Cartelle • Sincronizzato (${label})`);
+                setSyncState('synced', `Stato sync: Attivo (${label})`);
             }
 
             cloudInitialSynced = true;
         } catch (err) {
             console.warn('[Gemini Cartelle Sync] Errore GET:', err);
-            setSyncTooltip('Cartelle • Sync offline');
+            setSyncState('error', `Stato sync: Offline / errore (${email})`);
         } finally {
             cloudSyncInFlight = false;
         }
@@ -5823,6 +5891,12 @@
 
         actionsWrap.appendChild(foldersArchiveBtnEl);
         actionsWrap.appendChild(addBtnEl);
+
+        syncDotEl = document.createElement('span');
+        syncDotEl.className = `gmo-sync-dot gmo-sync-${currentSyncState}`;
+        syncDotEl.title = currentSyncDetail;
+        actionsWrap.prepend(syncDotEl);
+
         foldersHeaderEl.appendChild(foldersToggleEl);
         foldersHeaderEl.appendChild(actionsWrap);
 
@@ -7437,14 +7511,35 @@
         if (!topList) return;
 
         const item = buildTrashNavItem();
-        const studentiEl = topList.querySelector('gem-nav-list-item[data-test-id="learn-side-nav-entry-button"]');
-        const refNode = studentiEl ? studentiEl.nextSibling : null;
 
-        if (item.parentElement !== topList || (studentiEl && item.previousElementSibling !== studentiEl)) {
-            if (refNode) {
-                topList.insertBefore(item, refNode);
-            } else {
-                topList.appendChild(item);
+        // Trova sempre la voce "... Altro" / "More" per inserire Cestino subito PRIMA di essa (indipendentemente da Studenti/Personalizza)
+        let altroEl = null;
+        for (const child of topList.children) {
+            if (child === item) continue;
+            if (child.querySelector('mat-icon[fonticon="more_horiz"], mat-icon[data-mat-icon-name="more_horiz"]')) {
+                altroEl = child;
+                break;
+            }
+            const txt = (child.textContent || '').trim();
+            if (/^(altro|more)$/i.test(txt)) {
+                altroEl = child;
+                break;
+            }
+        }
+
+        if (altroEl) {
+            if (item.parentElement !== topList || item.nextElementSibling !== altroEl) {
+                topList.insertBefore(item, altroEl);
+            }
+        } else {
+            const studentiEl = topList.querySelector('gem-nav-list-item[data-test-id="learn-side-nav-entry-button"]');
+            const refNode = studentiEl ? studentiEl.nextSibling : null;
+            if (item.parentElement !== topList || (studentiEl && item.previousElementSibling !== studentiEl)) {
+                if (refNode) {
+                    topList.insertBefore(item, refNode);
+                } else {
+                    topList.appendChild(item);
+                }
             }
         }
         updateTrashNavBadge();
@@ -7878,17 +7973,19 @@
         const sidebar = findLeftSidebar();
         if (!sidebar) return;
 
-        if (!currentAccountEmail) {
-            const detected = detectAccountEmail();
-            if (detected) {
-                currentAccountEmail = detected;
-                initAccountVerificationCaches();
-                folderState = loadFolderState();
-                rebuildChatIndex();
-                renderFolders();
-                pullFromCloud(true);
-            }
-        } else if (!cloudInitialSynced && !cloudSyncInFlight) {
+        const detected = detectAccountEmail();
+        if (detected && detected !== currentAccountEmail) {
+            currentAccountEmail = detected;
+            cloudInitialSynced = false;
+            lastCloudPullAt = 0;
+            initAccountVerificationCaches();
+            folderState = loadFolderState();
+            rebuildChatIndex();
+            renderFolders();
+            refreshAllNativeDots();
+            applyTrashedNativeVisibility();
+            pullFromCloud(true);
+        } else if (currentAccountEmail && !cloudInitialSynced && !cloudSyncInFlight) {
             pullFromCloud(false);
         }
 
@@ -8082,6 +8179,30 @@
 
         if (currentAccountEmail) {
             pullFromCloud(true);
+        }
+
+        // Risponde alle query del popup sullo Stato sync e reagisce subito a login/logout senza ricaricare la pagina
+        if (ext && ext.runtime && ext.runtime.onMessage && typeof ext.runtime.onMessage.addListener === 'function') {
+            ext.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+                if (!msg || !msg.type) return undefined;
+                if (msg.type === 'GET_SYNC_STATE') {
+                    const activeEmail = currentAccountEmail || detectAccountEmail() || '';
+                    sendResponse({
+                        activeEmail,
+                        syncState: currentSyncState,
+                        syncDetail: currentSyncDetail
+                    });
+                    return false;
+                }
+                if (msg.type === 'AUTH_UPDATED') {
+                    cloudInitialSynced = false;
+                    lastCloudPullAt = 0;
+                    pullFromCloud(true);
+                    sendResponse({ ok: true });
+                    return false;
+                }
+                return undefined;
+            });
         }
 
         const observer = new MutationObserver(handleMutations);

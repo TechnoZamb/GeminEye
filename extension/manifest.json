@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Gemini - Indice Messaggi & Cartelle",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "Sidebar indice messaggi, risposte comprimibili, Cartelle colorate, Cestino 30gg e sync cloud con Google OAuth su Gemini.",
   "permissions": [
     "identity",
@@ -12,8 +12,7 @@
     "https://*.workers.dev/*"
   ],
   "background": {
-    "service_worker": "background.js",
-    "scripts": ["background.js"]
+    "service_worker": "background.js"
   },
   "action": {
     "default_popup": "popup.html",

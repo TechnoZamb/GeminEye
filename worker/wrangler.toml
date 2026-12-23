@@ -1,6 +1,6 @@
 name = "gemini-folders-sync"
 main = "src/index.js"
-compatibility_date = "2026-01-01"
+compatibility_date = "2026-12-22"
 
 [[d1_databases]]
 binding = "DB"
@@ -9,7 +9,7 @@ database_id = "c240d85b-8fbb-47c3-9ac9-9f7d008018ab"
 
 [vars]
 # Google OAuth 2.0 Web Application Client ID (from Google Cloud Console)
-GOOGLE_CLIENT_ID = "REPLACE_WITH_YOUR_GOOGLE_CLIENT_ID"
+GOOGLE_CLIENT_ID = "70960201376-7aih2trkv0u8ou3flldbs50k7i89lj3o.apps.googleusercontent.com"
 
 # Set JWT_SECRET securely with:
 #   npx wrangler secret put JWT_SECRET

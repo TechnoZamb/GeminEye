@@ -1,14 +1,14 @@
 // ==UserScript==
 // @name         Gemini - Indice Messaggi & Cartelle
 // @namespace    https://gemini.google.com/
-// @version      2.15.8
+// @version      2.16.1
 // @description  Aggiunge una sidebar chiudibile a destra con l'indice dei prompt, comprime le risposte e aggiunge Cartelle colorate, Cestino 30gg e sync cloud nella sidebar sinistra di Gemini
 // @icon         https://www.gstatic.com/lamda/images/gemini_sparkle_aurora_33f86dc0c0257da337c63.svg
 // @match        https://gemini.google.com/*
 // @grant        GM_addStyle
 // @grant        GM_xmlhttpRequest
-// @connect      gemini-sync-api.zambitofrancesco03.workers.dev
-// @run-at       document-start
+// @connect      gemini-folders-sync.zambitofrancesco03.workers.dev
+// @run-at       document-idle
 // ==/UserScript==
 
 (function () {
@@ -16,12 +16,11 @@
 
     const SCRIPT_VERSION = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version)
         || ((globalThis.browser || globalThis.chrome)?.runtime?.getManifest?.().version)
-        || '2.15.8';
+        || '2.16.1';
     const OUTLINE_STORAGE_KEY = 'gm_gemini_outline_open';
     const FOLDERS_STORAGE_KEY = 'gm_gemini_folders_v1';
-    const SYNC_API_URL = 'https://gemini-sync-api.zambitofrancesco03.workers.dev/';
-    const PWA_MANIFEST_URL = 'https://gemini-sync-api.zambitofrancesco03.workers.dev/manifest.json';
-    const SYNC_API_TOKEN = '8%9o5E$#';
+    const SYNC_API_URL = 'https://gemini-folders-sync.zambitofrancesco03.workers.dev/sync';
+    const SYNC_API_TOKEN = '';
     const SYNC_DEBOUNCE_MS = 650;
     const SYNC_PULL_COOLDOWN_MS = 15000;
     const TRASH_RETENTION_DAYS = 30;
@@ -91,71 +90,6 @@
         '.conversations-container a[href*="/app/"]',
         '.conversation-items-container a[href*="/app/"]'
     ].join(', ');
-
-    /* =========================================================================
-       SOSTITUZIONE MANIFEST PWA (eseguita subito a document-start)
-       ========================================================================= */
-
-    (function setupCustomPwaManifest() {
-        let headObserved = false;
-
-        function applyCustomManifest() {
-            const container = document.head || document.documentElement;
-            if (!container) return;
-
-            const existing = document.querySelectorAll('link[rel="manifest"]');
-            let hasCustom = false;
-            for (const el of existing) {
-                if (el.href === PWA_MANIFEST_URL) {
-                    if (hasCustom) {
-                        el.remove();
-                    } else {
-                        hasCustom = true;
-                        if (document.head && el.parentElement !== document.head) {
-                            document.head.appendChild(el);
-                        }
-                    }
-                } else {
-                    el.remove();
-                }
-            }
-
-            if (!hasCustom) {
-                const link = document.createElement('link');
-                link.rel = 'manifest';
-                link.crossOrigin = 'anonymous';
-                link.href = PWA_MANIFEST_URL;
-                container.appendChild(link);
-            }
-        }
-
-        applyCustomManifest();
-
-        const manifestObserver = new MutationObserver(() => {
-            if (!headObserved && document.head) {
-                headObserved = true;
-                manifestObserver.disconnect();
-                manifestObserver.observe(document.head, { childList: true, subtree: false });
-            }
-            applyCustomManifest();
-        });
-
-        if (document.head) {
-            headObserved = true;
-            manifestObserver.observe(document.head, { childList: true, subtree: false });
-        } else if (document.documentElement) {
-            manifestObserver.observe(document.documentElement, { childList: true, subtree: false });
-        }
-
-        const stopManifestObserver = () => {
-            setTimeout(() => manifestObserver.disconnect(), 5000);
-        };
-        if (document.readyState === 'complete') {
-            stopManifestObserver();
-        } else {
-            window.addEventListener('load', stopManifestObserver, { once: true });
-        }
-    })();
 
     function injectStyles() {
     GM_addStyle(`
@@ -7551,14 +7485,35 @@
         if (!topList) return;
 
         const item = buildTrashNavItem();
-        const studentiEl = topList.querySelector('gem-nav-list-item[data-test-id="learn-side-nav-entry-button"]');
-        const refNode = studentiEl ? studentiEl.nextSibling : null;
 
-        if (item.parentElement !== topList || (studentiEl && item.previousElementSibling !== studentiEl)) {
-            if (refNode) {
-                topList.insertBefore(item, refNode);
-            } else {
-                topList.appendChild(item);
+        // Trova sempre la voce "... Altro" / "More" per inserire Cestino subito PRIMA di essa (indipendentemente da Studenti/Personalizza)
+        let altroEl = null;
+        for (const child of topList.children) {
+            if (child === item) continue;
+            if (child.querySelector('mat-icon[fonticon="more_horiz"], mat-icon[data-mat-icon-name="more_horiz"]')) {
+                altroEl = child;
+                break;
+            }
+            const txt = (child.textContent || '').trim();
+            if (/^(altro|more)$/i.test(txt)) {
+                altroEl = child;
+                break;
+            }
+        }
+
+        if (altroEl) {
+            if (item.parentElement !== topList || item.nextElementSibling !== altroEl) {
+                topList.insertBefore(item, altroEl);
+            }
+        } else {
+            const studentiEl = topList.querySelector('gem-nav-list-item[data-test-id="learn-side-nav-entry-button"]');
+            const refNode = studentiEl ? studentiEl.nextSibling : null;
+            if (item.parentElement !== topList || (studentiEl && item.previousElementSibling !== studentiEl)) {
+                if (refNode) {
+                    topList.insertBefore(item, refNode);
+                } else {
+                    topList.appendChild(item);
+                }
             }
         }
         updateTrashNavBadge();

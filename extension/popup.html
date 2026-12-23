@@ -8,55 +8,155 @@
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      padding: 16px;
-      width: 300px;
+      padding: 14px;
+      width: 324px;
       background: #131314;
       color: #e3e3e3;
       font-family: "Google Sans Flex", "Google Sans", system-ui, -apple-system, sans-serif;
       font-size: 13px;
     }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 0 0 12px 2px;
+    }
     .title {
       font-size: 15px;
       font-weight: 500;
-      margin: 0 0 12px 0;
+      margin: 0;
+    }
+    .version {
+      font-size: 11px;
+      color: #9aa0a6;
+    }
+    .section-label {
+      font-size: 11px;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #9aa0a6;
+      margin: 0 0 6px 4px;
     }
     .card {
       background: #1e1f20;
       border-radius: 16px;
-      padding: 14px;
+      padding: 12px 14px;
       display: flex;
       flex-direction: column;
       gap: 10px;
+      margin-bottom: 12px;
     }
-    .user-row {
+    .sync-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .sync-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-top: 4px;
+      flex-shrink: 0;
+      background: #9aa0a6;
+    }
+    .sync-dot.synced { background: #34a853; box-shadow: 0 0 0 3px rgba(52, 168, 83, 0.2); }
+    .sync-dot.paused { background: #fbbc04; box-shadow: 0 0 0 3px rgba(251, 188, 4, 0.2); }
+    .sync-dot.error  { background: #ea4335; box-shadow: 0 0 0 3px rgba(234, 67, 53, 0.2); }
+    .sync-dot.idle   { background: #9aa0a6; }
+    .sync-text-col {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .sync-state-title {
+      font-weight: 500;
+      color: #e3e3e3;
+    }
+    .sync-state-sub {
+      font-size: 12px;
+      color: #c4c7c5;
+      word-break: break-word;
+    }
+    .accounts-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .accounts-empty {
+      font-size: 12px;
+      color: #9aa0a6;
+      padding: 2px 0;
+    }
+    .account-row {
       display: flex;
       align-items: center;
       gap: 10px;
+      padding: 6px 8px;
+      border-radius: 12px;
+      background: #282a2c;
+    }
+    .account-row.is-active {
+      box-shadow: inset 0 0 0 1px rgba(52, 168, 83, 0.55);
     }
     .avatar {
-      width: 34px;
-      height: 34px;
+      width: 30px;
+      height: 30px;
       border-radius: 50%;
-      background: #333537;
+      background: #3c4043;
       object-fit: cover;
       flex-shrink: 0;
     }
-    .user-info {
+    .account-info {
       min-width: 0;
       flex: 1;
     }
-    .user-name {
+    .account-name-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .account-name {
       font-weight: 500;
+      font-size: 12.5px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .user-email {
-      font-size: 12px;
+    .active-pill {
+      font-size: 10px;
+      font-weight: 500;
+      padding: 1px 6px;
+      border-radius: 9999px;
+      background: rgba(52, 168, 83, 0.18);
+      color: #81c995;
+      flex-shrink: 0;
+    }
+    .account-email {
+      font-size: 11.5px;
       color: #c4c7c5;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+    .btn-mini {
+      height: 26px;
+      padding: 0 10px;
+      border: none;
+      border-radius: 9999px;
+      background: transparent;
+      color: #f28b82;
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background-color 0.14s ease;
+    }
+    .btn-mini:hover:not(:disabled) {
+      background: rgba(242, 139, 130, 0.14);
     }
     .btn {
       width: 100%;
@@ -67,6 +167,10 @@
       font-size: 13px;
       font-weight: 500;
       cursor: pointer;
+      padding: 0 14px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
       transition: filter 0.14s ease, background-color 0.14s ease;
     }
     .btn:disabled {
@@ -89,22 +193,22 @@
     }
     .status {
       font-size: 12px;
-      color: #c4c7c5;
-      min-height: 16px;
+      color: #f28b82;
+      min-height: 0;
       word-break: break-word;
     }
-    .status.error {
-      color: #f28b82;
-    }
     .redirect-box {
-      margin-top: 10px;
       font-size: 11px;
       color: #9aa0a6;
       word-break: break-all;
     }
+    .redirect-box summary {
+      cursor: pointer;
+      user-select: none;
+    }
     .redirect-box code {
       display: block;
-      margin-top: 4px;
+      margin-top: 6px;
       padding: 6px 8px;
       background: #1e1f20;
       border-radius: 8px;
@@ -115,31 +219,34 @@
   </style>
 </head>
 <body>
-  <h1 class="title">Gemini • Cartelle & Sync</h1>
+  <div class="header">
+    <h1 class="title">Gemini • Cartelle & Sync</h1>
+    <span id="ext-version" class="version"></span>
+  </div>
 
+  <div class="section-label">Stato sync</div>
   <div class="card">
-    <div id="signed-out-view">
-      <button id="login-btn" class="btn btn-primary" type="button">Accedi con Google</button>
-    </div>
-
-    <div id="signed-in-view" class="hidden">
-      <div class="user-row">
-        <img id="user-avatar" class="avatar" alt="">
-        <div class="user-info">
-          <div id="user-name" class="user-name"></div>
-          <div id="user-email" class="user-email"></div>
-        </div>
+    <div class="sync-row">
+      <span id="sync-dot" class="sync-dot idle" aria-hidden="true"></span>
+      <div class="sync-text-col">
+        <div id="sync-title" class="sync-state-title">Verifica in corso…</div>
+        <div id="sync-sub" class="sync-state-sub"></div>
       </div>
-      <button id="logout-btn" class="btn btn-secondary" type="button">Disconnetti</button>
     </div>
-
-    <div id="status" class="status"></div>
+    <button id="quick-login-btn" class="btn btn-primary hidden" type="button"></button>
+    <div id="error-status" class="status hidden"></div>
   </div>
 
-  <div id="redirect-box" class="redirect-box hidden">
-    OAuth Redirect URI (per Google Cloud Console):
+  <div class="section-label">Account collegati</div>
+  <div class="card">
+    <div id="accounts-list" class="accounts-list"></div>
+    <button id="add-account-btn" class="btn btn-secondary" type="button">+ Aggiungi account Google</button>
+  </div>
+
+  <details id="redirect-box" class="redirect-box hidden">
+    <summary>OAuth Redirect URI (Google Cloud Console)</summary>
     <code id="redirect-uri"></code>
-  </div>
+  </details>
 
   <script src="popup.js"></script>
 </body>
