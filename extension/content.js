@@ -10,7 +10,7 @@
 
     const SCRIPT_VERSION = (ext && ext.runtime && typeof ext.runtime.getManifest === 'function')
         ? ext.runtime.getManifest().version
-        : '3.2.10';
+        : '3.2.11';
     const OUTLINE_STORAGE_KEY = CFG.STORAGE_KEYS.OUTLINE_OPEN;
     const LEGACY_OUTLINE_STORAGE_KEY = CFG.STORAGE_KEYS.LEGACY_OUTLINE_OPEN;
     const FOLDERS_STORAGE_KEY = CFG.STORAGE_KEYS.FOLDERS;

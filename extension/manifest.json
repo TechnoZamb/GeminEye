@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "GeminEye - Folders, Trash & Index for Gemini",
-  "version": "3.2.10",
+  "version": "3.2.11",
   "description": "Message outline sidebar, collapsible responses, colored folders, 30-day trash, and Google OAuth cloud sync for Gemini.",
   "icons": {
     "16": "icons/icon16.png",

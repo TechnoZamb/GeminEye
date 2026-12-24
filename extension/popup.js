@@ -16,6 +16,11 @@ const accountsListEl = document.getElementById('accounts-list');
 const addAccountBtn = document.getElementById('add-account-btn');
 const redirectBoxEl = document.getElementById('redirect-box');
 const redirectUriEl = document.getElementById('redirect-uri');
+const privacyLinkEl = document.getElementById('privacy-link');
+
+if (privacyLinkEl && CFG && CFG.PRIVACY_POLICY_URL) {
+    privacyLinkEl.href = CFG.PRIVACY_POLICY_URL;
+}
 
 if (extVersionEl && ext && ext.runtime && ext.runtime.getManifest) {
     extVersionEl.textContent = `v${ext.runtime.getManifest().version}`;
@@ -33,6 +38,7 @@ function applyStaticLabels() {
     syncSectionLabelEl.textContent = t('syncStateLabel');
     accountsSectionLabelEl.textContent = t('connectedAccountsLabel');
     redirectSummaryEl.textContent = t('oauthRedirectUri');
+    if (privacyLinkEl) privacyLinkEl.textContent = t('privacyPolicy');
 }
 
 function normalizeEmail(email) {
