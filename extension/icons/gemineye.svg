@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Deep midnight-navy tile background -->
+    <radialGradient id="tileBg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#141F35" />
+      <stop offset="65%" stop-color="#0D1526" />
+      <stop offset="100%" stop-color="#090F1C" />
+    </radialGradient>
+
+    <!-- Subtle top-to-bottom rim highlight on the tile -->
+    <linearGradient id="tileRim" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#7CC4FA" stop-opacity="0.28" />
+      <stop offset="50%" stop-color="#3B82F6" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#1E3A8A" stop-opacity="0.18" />
+    </linearGradient>
+
+    <!-- Soft ambient cyan-blue glow behind the eye -->
+    <radialGradient id="eyeGlow" cx="50%" cy="50%" r="48%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.34" />
+      <stop offset="55%" stop-color="#1D6FF2" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#1D6FF2" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Continuous userSpaceOnUse gradient so top & bottom lids blend seamlessly at rounded tips -->
+    <linearGradient id="eyeStroke" gradientUnits="userSpaceOnUse" x1="256" y1="140" x2="256" y2="372">
+      <stop offset="0%" stop-color="#4CC9FF" />
+      <stop offset="50%" stop-color="#2588F5" />
+      <stop offset="100%" stop-color="#185AE3" />
+    </linearGradient>
+
+    <!-- Circular iris luminous blue gradient -->
+    <linearGradient id="irisFill" gradientUnits="userSpaceOnUse" x1="256" y1="188" x2="256" y2="324">
+      <stop offset="0%" stop-color="#4CC9FF" />
+      <stop offset="55%" stop-color="#2282F4" />
+      <stop offset="100%" stop-color="#185AE3" />
+    </linearGradient>
+
+    <!-- Soft glow filter for the eye -->
+    <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="8" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Rounded-square app icon tile -->
+  <rect x="16" y="16" width="480" height="480" rx="112" ry="112" fill="url(#tileBg)" />
+  <rect x="17.5" y="17.5" width="477" height="477" rx="110.5" ry="110.5" fill="none" stroke="url(#tileRim)" stroke-width="3" />
+
+  <!-- Ambient glow behind eye -->
+  <ellipse cx="256" cy="256" rx="196" ry="128" fill="url(#eyeGlow)" />
+
+  <!-- Unified symmetrical eye outline with seamless rounded outer tips + circular iris -->
+  <g filter="url(#softGlow)">
+    <path
+      d="M 74 256 C 122 256 164 152 256 152 C 348 152 390 256 438 256 M 74 256 C 122 256 164 360 256 360 C 348 360 390 256 438 256"
+      fill="none"
+      stroke="url(#eyeStroke)"
+      stroke-width="30"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <circle cx="256" cy="256" r="68" fill="url(#irisFill)" />
+  </g>
+
+  <!-- Crisp white four-pointed concave sparkle star pupil -->
+  <path
+    d="M 256 206 C 260 236 276 252 306 256 C 276 260 260 276 256 306 C 252 276 236 260 206 256 C 236 252 252 236 256 206 Z"
+    fill="#FFFFFF"
+  />
+</svg>

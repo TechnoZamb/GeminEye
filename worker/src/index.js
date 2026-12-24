@@ -1,39 +1,53 @@
 /**
- * Cloudflare Worker + D1 backend for Gemini Folders & Trash Extension
+ * Cloudflare Worker + D1 backend for Gemineye
  *
  * Endpoints:
- *   GET  /health       -> { ok: true }
- *   POST /auth/google  -> Verifies Google access_token or id_token, returns 30-day HS256 JWT
- *   GET  /sync         -> Reads authenticated user's folders & trash JSON from D1
- *   PUT  /sync         -> Saves authenticated user's folders & trash JSON to D1
+ *   GET    /health       -> { ok: true }
+ *   POST   /auth/google  -> Verifies Google access_token or id_token, returns 30-day HS256 JWT
+ *   GET    /sync         -> Reads authenticated user's folders & trash JSON from D1
+ *   PUT    /sync         -> Saves authenticated user's folders & trash JSON to D1
+ *   DELETE /sync         -> Permanently deletes authenticated user's cloud data from D1
  */
 
 const JWT_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
 const MAX_PAYLOAD_BYTES = 512 * 1024; // 512 KB safety cap per user
+const DEFAULT_GEMINI_ORIGIN = 'https://gemini.google.com';
+
+const API_PATHS = {
+    HEALTH: '/health',
+    AUTH_GOOGLE: '/auth/google',
+    SYNC: '/sync'
+};
+
+const GOOGLE_ENDPOINTS = {
+    TOKEN_INFO: 'https://oauth2.googleapis.com/tokeninfo',
+    USER_INFO: 'https://www.googleapis.com/oauth2/v3/userinfo'
+};
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-function getCorsHeaders(request) {
+function getCorsHeaders(request, env) {
+    const geminiOrigin = (env && env.GEMINI_ORIGIN) || DEFAULT_GEMINI_ORIGIN;
     const origin = request.headers.get('Origin') || '';
     const allowed =
-        origin === 'https://gemini.google.com' ||
+        origin === geminiOrigin ||
         origin.startsWith('chrome-extension://') ||
         origin.startsWith('moz-extension://');
 
     return {
-        'Access-Control-Allow-Origin': allowed ? origin : 'https://gemini.google.com',
-        'Access-Control-Allow-Methods': 'GET, PUT, POST, OPTIONS',
+        'Access-Control-Allow-Origin': allowed ? origin : geminiOrigin,
+        'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS',
         'Access-Control-Allow-Headers': 'Authorization, Content-Type',
         'Vary': 'Origin'
     };
 }
 
-function jsonResponse(body, status, request) {
+function jsonResponse(body, status, request, env) {
     return new Response(JSON.stringify(body), {
         status,
         headers: {
-            ...getCorsHeaders(request),
+            ...getCorsHeaders(request, env),
             'Content-Type': 'application/json; charset=utf-8'
         }
     });
@@ -111,7 +125,7 @@ async function authenticateRequest(request, env) {
 
 async function verifyGoogleToken({ idToken, accessToken }, env) {
     if (idToken) {
-        const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
+        const res = await fetch(`${GOOGLE_ENDPOINTS.TOKEN_INFO}?id_token=${encodeURIComponent(idToken)}`);
         if (!res.ok) return null;
         const info = await res.json();
         if (!info.sub) return null;
@@ -127,14 +141,13 @@ async function verifyGoogleToken({ idToken, accessToken }, env) {
     }
 
     if (accessToken) {
-        // Verify audience via tokeninfo when GOOGLE_CLIENT_ID is configured
         if (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_ID !== 'REPLACE_WITH_YOUR_GOOGLE_CLIENT_ID') {
-            const check = await fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(accessToken)}`);
+            const check = await fetch(`${GOOGLE_ENDPOINTS.TOKEN_INFO}?access_token=${encodeURIComponent(accessToken)}`);
             if (!check.ok) return null;
             const meta = await check.json();
             if (meta.aud && meta.aud !== env.GOOGLE_CLIENT_ID) return null;
         }
-        const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+        const res = await fetch(GOOGLE_ENDPOINTS.USER_INFO, {
             headers: { Authorization: `Bearer ${accessToken}` }
         });
         if (!res.ok) return null;
@@ -154,25 +167,25 @@ async function verifyGoogleToken({ idToken, accessToken }, env) {
 export default {
     async fetch(request, env) {
         if (request.method === 'OPTIONS') {
-            return new Response(null, { status: 204, headers: getCorsHeaders(request) });
+            return new Response(null, { status: 204, headers: getCorsHeaders(request, env) });
         }
 
         const url = new URL(request.url);
 
-        if (request.method === 'GET' && url.pathname === '/health') {
-            return jsonResponse({ ok: true }, 200, request);
+        if (request.method === 'GET' && url.pathname === API_PATHS.HEALTH) {
+            return jsonResponse({ ok: true }, 200, request, env);
         }
 
         // POST /auth/google -> Exchange Google OAuth token for a 30-day session JWT
-        if (request.method === 'POST' && url.pathname === '/auth/google') {
+        if (request.method === 'POST' && url.pathname === API_PATHS.AUTH_GOOGLE) {
             if (!env.JWT_SECRET) {
-                return jsonResponse({ error: 'Server misconfigured: missing JWT_SECRET' }, 500, request);
+                return jsonResponse({ error: 'Server misconfigured: missing JWT_SECRET' }, 500, request, env);
             }
             let body;
             try {
                 body = await request.json();
             } catch {
-                return jsonResponse({ error: 'Invalid JSON body' }, 400, request);
+                return jsonResponse({ error: 'Invalid JSON body' }, 400, request, env);
             }
 
             const googleUser = await verifyGoogleToken(
@@ -180,7 +193,7 @@ export default {
                 env
             );
             if (!googleUser) {
-                return jsonResponse({ error: 'Invalid Google token' }, 401, request);
+                return jsonResponse({ error: 'Invalid Google token' }, 401, request, env);
             }
 
             const now = Math.floor(Date.now() / 1000);
@@ -194,14 +207,14 @@ export default {
                 env.JWT_SECRET
             );
 
-            return jsonResponse({ token: jwt, user: googleUser }, 200, request);
+            return jsonResponse({ token: jwt, user: googleUser }, 200, request, env);
         }
 
         // Protected sync endpoints
-        if (url.pathname === '/sync') {
+        if (url.pathname === API_PATHS.SYNC) {
             const session = await authenticateRequest(request, env);
             if (!session) {
-                return jsonResponse({ error: 'Unauthorized' }, 401, request);
+                return jsonResponse({ error: 'Unauthorized' }, 401, request, env);
             }
 
             if (request.method === 'GET') {
@@ -215,14 +228,15 @@ export default {
                     return jsonResponse(
                         { version: 1, updatedAt: 0, sectionOpen: true, folders: [], trash: [] },
                         200,
-                        request
+                        request,
+                        env
                     );
                 }
 
                 return new Response(row.data, {
                     status: 200,
                     headers: {
-                        ...getCorsHeaders(request),
+                        ...getCorsHeaders(request, env),
                         'Content-Type': 'application/json; charset=utf-8'
                     }
                 });
@@ -231,14 +245,14 @@ export default {
             if (request.method === 'PUT') {
                 const raw = await request.text();
                 if (encoder.encode(raw).length > MAX_PAYLOAD_BYTES) {
-                    return jsonResponse({ error: 'Payload too large' }, 413, request);
+                    return jsonResponse({ error: 'Payload too large' }, 413, request, env);
                 }
 
                 let parsed;
                 try {
                     parsed = JSON.parse(raw);
                 } catch {
-                    return jsonResponse({ error: 'Invalid JSON' }, 400, request);
+                    return jsonResponse({ error: 'Invalid JSON' }, 400, request, env);
                 }
 
                 const updatedAt = typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now();
@@ -253,10 +267,18 @@ export default {
                     .bind(session.sub, session.email || '', raw, updatedAt)
                     .run();
 
-                return jsonResponse({ ok: true, updatedAt }, 200, request);
+                return jsonResponse({ ok: true, updatedAt }, 200, request, env);
+            }
+
+            if (request.method === 'DELETE') {
+                await env.DB.prepare('DELETE FROM user_sync WHERE user_id = ?')
+                    .bind(session.sub)
+                    .run();
+
+                return jsonResponse({ ok: true, deleted: true }, 200, request, env);
             }
         }
 
-        return jsonResponse({ error: 'Not Found' }, 404, request);
+        return jsonResponse({ error: 'Not Found' }, 404, request, env);
     }
 };

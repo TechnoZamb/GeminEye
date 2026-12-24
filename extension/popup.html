@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="it">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Gemini - Cartelle & Sync</title>
+  <title>GeminEye - Folders, Trash &amp; Index for Gemini</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -17,18 +17,31 @@
     }
     .header {
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       justify-content: space-between;
-      margin: 0 0 12px 2px;
+      gap: 8px;
+      margin: 0 2px 12px 2px;
+    }
+    .brand {
+      min-width: 0;
     }
     .title {
       font-size: 15px;
       font-weight: 500;
       margin: 0;
+      line-height: 1.2;
+    }
+    .subtitle {
+      font-size: 11px;
+      color: #9aa0a6;
+      margin-top: 2px;
+      line-height: 1.25;
     }
     .version {
       font-size: 11px;
       color: #9aa0a6;
+      flex-shrink: 0;
+      margin-top: 2px;
     }
     .section-label {
       font-size: 11px;
@@ -36,7 +49,7 @@
       text-transform: uppercase;
       letter-spacing: 0.04em;
       color: #9aa0a6;
-      margin: 0 0 6px 4px;
+      margin: 0 4px 6px 4px;
     }
     .card {
       background: #1e1f20;
@@ -141,6 +154,12 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    .account-actions {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      flex-shrink: 0;
+    }
     .btn-mini {
       height: 26px;
       padding: 0 10px;
@@ -157,6 +176,30 @@
     }
     .btn-mini:hover:not(:disabled) {
       background: rgba(242, 139, 130, 0.14);
+    }
+    .btn-icon-danger {
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      color: #9aa0a6;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background-color 0.14s ease, color 0.14s ease;
+    }
+    .btn-icon-danger:hover:not(:disabled) {
+      background: rgba(242, 139, 130, 0.14);
+      color: #f28b82;
+    }
+    .btn-icon-danger:disabled,
+    .btn-mini:disabled {
+      opacity: 0.45;
+      cursor: default;
     }
     .btn {
       width: 100%;
@@ -197,6 +240,9 @@
       min-height: 0;
       word-break: break-word;
     }
+    .status.is-success {
+      color: #81c995;
+    }
     .redirect-box {
       font-size: 11px;
       color: #9aa0a6;
@@ -214,22 +260,27 @@
       border-radius: 8px;
       color: #c4c7c5;
       user-select: all;
+      direction: ltr;
+      text-align: left;
     }
     .hidden { display: none !important; }
   </style>
 </head>
 <body>
   <div class="header">
-    <h1 class="title">Gemini • Cartelle & Sync</h1>
+    <div class="brand">
+      <h1 class="title">GeminEye</h1>
+      <div class="subtitle">Folders, Trash &amp; Index for Gemini</div>
+    </div>
     <span id="ext-version" class="version"></span>
   </div>
 
-  <div class="section-label">Stato sync</div>
+  <div id="sync-section-label" class="section-label"></div>
   <div class="card">
     <div class="sync-row">
       <span id="sync-dot" class="sync-dot idle" aria-hidden="true"></span>
       <div class="sync-text-col">
-        <div id="sync-title" class="sync-state-title">Verifica in corso…</div>
+        <div id="sync-title" class="sync-state-title"></div>
         <div id="sync-sub" class="sync-state-sub"></div>
       </div>
     </div>
@@ -237,17 +288,19 @@
     <div id="error-status" class="status hidden"></div>
   </div>
 
-  <div class="section-label">Account collegati</div>
+  <div id="accounts-section-label" class="section-label"></div>
   <div class="card">
     <div id="accounts-list" class="accounts-list"></div>
-    <button id="add-account-btn" class="btn btn-secondary" type="button">+ Aggiungi account Google</button>
+    <button id="add-account-btn" class="btn btn-secondary" type="button"></button>
   </div>
 
   <details id="redirect-box" class="redirect-box hidden">
-    <summary>OAuth Redirect URI (Google Cloud Console)</summary>
+    <summary id="redirect-summary"></summary>
     <code id="redirect-uri"></code>
   </details>
 
+  <script src="config.js"></script>
+  <script src="i18n.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

@@ -1,18 +1,12 @@
-/* global chrome, browser, importScripts, GMO_CONFIG */
+/* global chrome, browser, importScripts */
 if (typeof importScripts === 'function') {
-    importScripts('config.js');
+    importScripts('config.js', 'i18n.js');
 }
 
 const ext = globalThis.browser || globalThis.chrome;
-const LEGACY_AUTH_KEY = 'gmo_auth_session';
-const ACCOUNTS_STORAGE_KEY = 'gmo_auth_accounts';
-
-function getConfig() {
-    return (typeof GMO_CONFIG !== 'undefined' ? GMO_CONFIG : globalThis.GMO_CONFIG) || {
-        WORKER_API_URL: 'https://gemini-folders-sync.zambitofrancesco03.workers.dev',
-        GOOGLE_CLIENT_ID: 'REPLACE_WITH_YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com'
-    };
-}
+const CFG = globalThis.GEMINEYE_CONFIG;
+const I18N = globalThis.GemineyeI18n;
+const t = (key, vars) => I18N.t(key, vars);
 
 function normalizeEmail(email) {
     return typeof email === 'string' ? email.trim().toLowerCase() : '';
@@ -37,39 +31,63 @@ function storageRemove(keys) {
 }
 
 async function getAccountsMap() {
-    const res = await storageGet([ACCOUNTS_STORAGE_KEY, LEGACY_AUTH_KEY]);
-    const accounts = (res[ACCOUNTS_STORAGE_KEY] && typeof res[ACCOUNTS_STORAGE_KEY] === 'object')
-        ? { ...res[ACCOUNTS_STORAGE_KEY] }
+    const { AUTH_ACCOUNTS, LEGACY_AUTH_ACCOUNTS, LEGACY_AUTH_SINGLE } = CFG.STORAGE_KEYS;
+    const res = await storageGet([AUTH_ACCOUNTS, LEGACY_AUTH_ACCOUNTS, LEGACY_AUTH_SINGLE]);
+    const accounts = (res[AUTH_ACCOUNTS] && typeof res[AUTH_ACCOUNTS] === 'object')
+        ? { ...res[AUTH_ACCOUNTS] }
         : {};
+    let migrated = false;
+    const keysToRemove = [];
 
-    // Migrazione una tantum dalla vecchia chiave singolo-account
-    const legacy = res[LEGACY_AUTH_KEY];
-    if (legacy && legacy.token && legacy.user && legacy.user.email) {
-        const key = normalizeEmail(legacy.user.email);
-        if (key && !accounts[key]) {
-            accounts[key] = legacy;
-            await storageSet({ [ACCOUNTS_STORAGE_KEY]: accounts });
+    // One-time migration from legacy multi-account key (gmo_auth_accounts)
+    const legacyMap = res[LEGACY_AUTH_ACCOUNTS];
+    if (legacyMap && typeof legacyMap === 'object') {
+        for (const [k, session] of Object.entries(legacyMap)) {
+            const norm = normalizeEmail((session && session.user && session.user.email) || k);
+            if (norm && !accounts[norm] && session && session.token) {
+                accounts[norm] = session;
+                migrated = true;
+            }
         }
-        await storageRemove([LEGACY_AUTH_KEY]);
+        keysToRemove.push(LEGACY_AUTH_ACCOUNTS);
+    }
+
+    // One-time migration from legacy single-account key (gmo_auth_session)
+    const legacySingle = res[LEGACY_AUTH_SINGLE];
+    if (legacySingle && legacySingle.token && legacySingle.user && legacySingle.user.email) {
+        const key = normalizeEmail(legacySingle.user.email);
+        if (key && !accounts[key]) {
+            accounts[key] = legacySingle;
+            migrated = true;
+        }
+        keysToRemove.push(LEGACY_AUTH_SINGLE);
+    } else if (LEGACY_AUTH_SINGLE in res) {
+        keysToRemove.push(LEGACY_AUTH_SINGLE);
+    }
+
+    if (migrated) {
+        await storageSet({ [AUTH_ACCOUNTS]: accounts });
+    }
+    if (keysToRemove.length > 0) {
+        await storageRemove(keysToRemove);
     }
 
     return accounts;
 }
 
 async function saveAccountsMap(accounts) {
-    await storageSet({ [ACCOUNTS_STORAGE_KEY]: accounts });
+    await storageSet({ [CFG.STORAGE_KEYS.AUTH_ACCOUNTS]: accounts });
 }
 
 function notifyGeminiTabsAuthChanged() {
     if (!ext.tabs || !ext.tabs.query) return;
     try {
-        ext.tabs.query({ url: 'https://gemini.google.com/*' }, (tabs) => {
+        ext.tabs.query({ url: `${CFG.GEMINI_ORIGIN}/*` }, (tabs) => {
             if (!Array.isArray(tabs)) return;
             for (const tab of tabs) {
                 if (tab && tab.id != null) {
                     try {
                         ext.tabs.sendMessage(tab.id, { type: 'AUTH_UPDATED' }, () => {
-                            // Ignora lastError se il content script non è pronto
                             void (ext.runtime && ext.runtime.lastError);
                         });
                     } catch {
@@ -90,7 +108,7 @@ function launchWebAuthFlow(url) {
                 { url, interactive: true },
                 (redirectUrl) => {
                     const err = ext.runtime && ext.runtime.lastError;
-                    if (err) return reject(new Error(err.message || 'OAuth cancelled'));
+                    if (err) return reject(new Error(err.message || t('errAuthCancelled')));
                     resolve(redirectUrl);
                 }
             );
@@ -104,17 +122,17 @@ function launchWebAuthFlow(url) {
 }
 
 async function loginWithGoogle(loginHint = '') {
-    const { WORKER_API_URL, GOOGLE_CLIENT_ID } = getConfig();
-    if (!GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID.includes('REPLACE_WITH_YOUR')) {
-        throw new Error('Configura GOOGLE_CLIENT_ID in extension/config.js prima di accedere.');
+    const workerBase = CFG.WORKER_API_URL.replace(/\/+$/, '');
+    if (!CFG.GOOGLE_CLIENT_ID || CFG.GOOGLE_CLIENT_ID.includes('REPLACE_WITH_YOUR')) {
+        throw new Error(t('errMissingClientId'));
     }
 
-    const redirectUri = ext.identity.getRedirectURL('oauth2');
-    const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
-    authUrl.searchParams.set('client_id', GOOGLE_CLIENT_ID);
+    const redirectUri = ext.identity.getRedirectURL(CFG.OAUTH.REDIRECT_PATH);
+    const authUrl = new URL(CFG.OAUTH.AUTH_ENDPOINT);
+    authUrl.searchParams.set('client_id', CFG.GOOGLE_CLIENT_ID);
     authUrl.searchParams.set('response_type', 'token');
     authUrl.searchParams.set('redirect_uri', redirectUri);
-    authUrl.searchParams.set('scope', 'openid email profile');
+    authUrl.searchParams.set('scope', CFG.OAUTH.SCOPE);
     authUrl.searchParams.set('prompt', 'select_account');
     const hint = normalizeEmail(loginHint);
     if (hint) {
@@ -123,17 +141,17 @@ async function loginWithGoogle(loginHint = '') {
 
     const redirectResponse = await launchWebAuthFlow(authUrl.toString());
     if (!redirectResponse) {
-        throw new Error('Accesso annullato');
+        throw new Error(t('errAuthCancelled'));
     }
 
     const hash = new URL(redirectResponse).hash.replace(/^#/, '');
     const params = new URLSearchParams(hash);
     const accessToken = params.get('access_token');
     if (!accessToken) {
-        throw new Error(params.get('error_description') || params.get('error') || 'Token Google mancante');
+        throw new Error(params.get('error_description') || params.get('error') || t('errMissingGoogleToken'));
     }
 
-    const res = await fetch(`${WORKER_API_URL.replace(/\/+$/, '')}/auth/google`, {
+    const res = await fetch(`${workerBase}${CFG.API_PATHS.AUTH_GOOGLE}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ access_token: accessToken })
@@ -141,7 +159,7 @@ async function loginWithGoogle(loginHint = '') {
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.token || !data.user || !data.user.email) {
-        throw new Error(data.error || `Errore autenticazione Worker (HTTP ${res.status})`);
+        throw new Error(data.error || t('errWorkerAuth', { status: res.status }));
     }
 
     const emailKey = normalizeEmail(data.user.email);
@@ -212,8 +230,8 @@ async function syncPull(accountEmail) {
         };
     }
 
-    const { WORKER_API_URL } = getConfig();
-    const res = await fetch(`${WORKER_API_URL.replace(/\/+$/, '')}/sync?_t=${Date.now()}`, {
+    const syncUrl = `${CFG.WORKER_API_URL.replace(/\/+$/, '')}${CFG.API_PATHS.SYNC}?_t=${Date.now()}`;
+    const res = await fetch(syncUrl, {
         method: 'GET',
         headers: { Authorization: `Bearer ${match.session.token}` },
         cache: 'no-store'
@@ -248,8 +266,8 @@ async function syncPush(accountEmail, payload) {
         };
     }
 
-    const { WORKER_API_URL } = getConfig();
-    const res = await fetch(`${WORKER_API_URL.replace(/\/+$/, '')}/sync`, {
+    const syncUrl = `${CFG.WORKER_API_URL.replace(/\/+$/, '')}${CFG.API_PATHS.SYNC}`;
+    const res = await fetch(syncUrl, {
         method: 'PUT',
         headers: {
             Authorization: `Bearer ${match.session.token}`,
@@ -274,6 +292,52 @@ async function syncPush(accountEmail, payload) {
     return { ok: true, user: match.session.user };
 }
 
+async function syncDelete(accountEmail) {
+    const match = await getMatchingSession(accountEmail);
+    if (!match.session) {
+        return {
+            ok: false,
+            unauthenticated: true,
+            reason: match.reason,
+            activeEmail: normalizeEmail(accountEmail)
+        };
+    }
+
+    const syncUrl = `${CFG.WORKER_API_URL.replace(/\/+$/, '')}${CFG.API_PATHS.SYNC}`;
+    const res = await fetch(syncUrl, {
+        method: 'DELETE',
+        headers: {
+            Authorization: `Bearer ${match.session.token}`
+        }
+    });
+    if (res.status === 401) {
+        delete match.accounts[match.emailKey];
+        await saveAccountsMap(match.accounts);
+        notifyGeminiTabsAuthChanged();
+        return {
+            ok: false,
+            unauthenticated: true,
+            reason: 'token_expired',
+            activeEmail: match.emailKey,
+            accounts: serializeAccountsList(match.accounts)
+        };
+    }
+    if (!res.ok) {
+        return { ok: false, error: `HTTP ${res.status}` };
+    }
+
+    // Sign out locally so an open Gemini tab does not immediately re-upload the deleted row
+    delete match.accounts[match.emailKey];
+    await saveAccountsMap(match.accounts);
+    notifyGeminiTabsAuthChanged();
+
+    return {
+        ok: true,
+        deleted: true,
+        accounts: serializeAccountsList(match.accounts)
+    };
+}
+
 ext.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (!msg || !msg.type) return undefined;
 
@@ -283,7 +347,7 @@ ext.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
                 const accounts = await getAccountsMap();
                 const list = serializeAccountsList(accounts);
                 const redirectUri = ext.identity && ext.identity.getRedirectURL
-                    ? ext.identity.getRedirectURL('oauth2')
+                    ? ext.identity.getRedirectURL(CFG.OAUTH.REDIRECT_PATH)
                     : '';
                 sendResponse({
                     ok: true,
@@ -326,7 +390,12 @@ ext.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
                 return;
             }
 
-            sendResponse({ ok: false, error: 'Unknown message type' });
+            if (msg.type === 'SYNC_DELETE') {
+                sendResponse(await syncDelete(msg.accountEmail));
+                return;
+            }
+
+            sendResponse({ ok: false, error: t('errUnknownMessage') });
         } catch (err) {
             sendResponse({ ok: false, error: err && err.message ? err.message : String(err) });
         }

@@ -1,13 +1,15 @@
-name = "gemini-folders-sync"
+name = "gemineye-sync"
 main = "src/index.js"
 compatibility_date = "2026-12-22"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "gemini-folders-db"
-database_id = "c240d85b-8fbb-47c3-9ac9-9f7d008018ab"
+database_name = "gemineye-db"
+database_id = "8006734b-3bbf-4572-9b03-e1deaa43925c"
 
 [vars]
+# Allowed Gemini web origin for CORS
+GEMINI_ORIGIN = "https://gemini.google.com"
 # Google OAuth 2.0 Web Application Client ID (from Google Cloud Console)
 GOOGLE_CLIENT_ID = "70960201376-7aih2trkv0u8ou3flldbs50k7i89lj3o.apps.googleusercontent.com"
 
