@@ -10,18 +10,43 @@
 
     const SCRIPT_VERSION = (ext && ext.runtime && typeof ext.runtime.getManifest === 'function')
         ? ext.runtime.getManifest().version
-        : '3.2.13';
+        : '3.2.14';
     const OUTLINE_STORAGE_KEY = CFG.STORAGE_KEYS.OUTLINE_OPEN;
     const LEGACY_OUTLINE_STORAGE_KEY = CFG.STORAGE_KEYS.LEGACY_OUTLINE_OPEN;
     const FOLDERS_STORAGE_KEY = CFG.STORAGE_KEYS.FOLDERS;
     const LEGACY_FOLDERS_STORAGE_KEY = CFG.STORAGE_KEYS.LEGACY_FOLDERS;
 
+    let extensionContextInvalidated = false;
+
+    function isContextInvalidatedError(errOrMsg) {
+        const msg = errOrMsg && errOrMsg.message ? errOrMsg.message : String(errOrMsg || '');
+        return /Extension context invalidated/i.test(msg);
+    }
+
     function sendBgMessage(msg) {
         return new Promise((resolve) => {
-            if (!ext || !ext.runtime || !ext.runtime.sendMessage) return resolve({ ok: false, unauthenticated: true });
+            if (extensionContextInvalidated) return resolve({ ok: false, contextInvalidated: true });
+            if (!ext || !ext.runtime || !ext.runtime.sendMessage || !ext.runtime.id) {
+                extensionContextInvalidated = true;
+                return resolve({ ok: false, contextInvalidated: true });
+            }
             try {
-                ext.runtime.sendMessage(msg, (res) => resolve(res || { ok: false }));
+                ext.runtime.sendMessage(msg, (res) => {
+                    const lastErr = ext.runtime && ext.runtime.lastError;
+                    if (lastErr) {
+                        if (isContextInvalidatedError(lastErr)) {
+                            extensionContextInvalidated = true;
+                            return resolve({ ok: false, contextInvalidated: true });
+                        }
+                        return resolve({ ok: false, error: lastErr.message || String(lastErr) });
+                    }
+                    resolve(res || { ok: false });
+                });
             } catch (err) {
+                if (isContextInvalidatedError(err)) {
+                    extensionContextInvalidated = true;
+                    return resolve({ ok: false, contextInvalidated: true });
+                }
                 resolve({ ok: false, error: err && err.message ? err.message : String(err) });
             }
         });
@@ -3553,6 +3578,7 @@
     }
 
     async function pushToCloud() {
+        if (extensionContextInvalidated) return;
         const email = currentAccountEmail || detectAccountEmail();
         if (!email) {
             setSyncState('idle', t('syncAccountNotDetected'));
@@ -3566,6 +3592,7 @@
                 accountEmail: email,
                 payload: serializeStateObjectForCloud()
             });
+            if (res.contextInvalidated) return;
             if (res.unauthenticated) {
                 const msg = res.reason === 'token_expired'
                     ? t('syncSessionExpired', { email })
@@ -3590,6 +3617,7 @@
     }
 
     async function pullFromCloud(force = false) {
+        if (extensionContextInvalidated) return;
         const email = currentAccountEmail || detectAccountEmail();
         if (!email) {
             setSyncState('idle', t('syncAccountNotDetected'));
@@ -3611,6 +3639,7 @@
                 type: 'SYNC_PULL',
                 accountEmail: email
             });
+            if (res.contextInvalidated) return;
             if (res.unauthenticated) {
                 const msg = res.reason === 'token_expired'
                     ? t('syncSessionExpired', { email })
