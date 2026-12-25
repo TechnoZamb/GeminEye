@@ -5,7 +5,7 @@ globalThis.GEMINEYE_CONFIG = {
     WORKER_API_URL: 'https://gemineye-sync.technozamb19.workers.dev',
     GOOGLE_CLIENT_ID: '70960201376-7aih2trkv0u8ou3flldbs50k7i89lj3o.apps.googleusercontent.com',
     GEMINI_ORIGIN: 'https://gemini.google.com',
-    PRIVACY_POLICY_URL: 'https://github.com/TechnoZamb/GeminEye/blob/main/PRIVACY.md',
+    DONATE_URL: 'https://ko-fi.com/zamb24492',
     OAUTH: {
         AUTH_ENDPOINT: 'https://accounts.google.com/o/oauth2/v2/auth',
         SCOPE: 'openid email profile',

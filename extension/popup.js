@@ -16,10 +16,10 @@ const accountsListEl = document.getElementById('accounts-list');
 const addAccountBtn = document.getElementById('add-account-btn');
 const redirectBoxEl = document.getElementById('redirect-box');
 const redirectUriEl = document.getElementById('redirect-uri');
-const privacyLinkEl = document.getElementById('privacy-link');
+const supportLinkEl = document.getElementById('support-link');
 
-if (privacyLinkEl && CFG && CFG.PRIVACY_POLICY_URL) {
-    privacyLinkEl.href = CFG.PRIVACY_POLICY_URL;
+if (supportLinkEl && CFG && CFG.DONATE_URL) {
+    supportLinkEl.href = CFG.DONATE_URL;
 }
 
 if (extVersionEl && ext && ext.runtime && ext.runtime.getManifest) {
@@ -38,7 +38,7 @@ function applyStaticLabels() {
     syncSectionLabelEl.textContent = t('syncStateLabel');
     accountsSectionLabelEl.textContent = t('connectedAccountsLabel');
     redirectSummaryEl.textContent = t('oauthRedirectUri');
-    if (privacyLinkEl) privacyLinkEl.textContent = t('privacyPolicy');
+    if (supportLinkEl) supportLinkEl.textContent = `☕ ${t('supportProject')}`;
 }
 
 function normalizeEmail(email) {

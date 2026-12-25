@@ -38,6 +38,10 @@
 
 See [SETUP.md](SETUP.md) for instructions on deploying your own Cloudflare Worker + D1 backend and loading the unpacked extension in Chrome or Firefox.
 
+## Support
+
+GeminEye is 100% free and open source. If you find it useful, you can support development on [Ko-fi](https://ko-fi.com/zamb24492).
+
 ## Privacy
 
 See [PRIVACY.md](PRIVACY.md). GeminEye is an independent project and is not affiliated with or endorsed by Google.

@@ -2,6 +2,8 @@
  * Cloudflare Worker + D1 backend for Gemineye
  *
  * Endpoints:
+ *   GET    /             -> Landing page & Google Search Console verification tag
+ *   GET    /privacy      -> Privacy Policy page
  *   GET    /health       -> { ok: true }
  *   POST   /auth/google  -> Verifies Google access_token or id_token, returns 30-day HS256 JWT
  *   GET    /sync         -> Reads authenticated user's folders & trash JSON from D1
@@ -12,12 +14,113 @@
 const JWT_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
 const MAX_PAYLOAD_BYTES = 512 * 1024; // 512 KB safety cap per user
 const DEFAULT_GEMINI_ORIGIN = 'https://gemini.google.com';
+const GOOGLE_SITE_VERIFICATION = 'W4LAsmtfc7okshltStX1w_C56dbTpQaD2V8q92tTmDc';
+const GITHUB_REPO_URL = 'https://github.com/TechnoZamb/GeminEye';
 
 const API_PATHS = {
+    HOME: '/',
+    PRIVACY: '/privacy',
     HEALTH: '/health',
     AUTH_GOOGLE: '/auth/google',
     SYNC: '/sync'
 };
+
+function htmlResponse(html, status = 200) {
+    return new Response(html, {
+        status,
+        headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': 'public, max-age=300'
+        }
+    });
+}
+
+function renderHomePage() {
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="google-site-verification" content="${GOOGLE_SITE_VERIFICATION}" />
+  <title>GeminEye — Folders, Trash &amp; Index for Google Gemini</title>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #131314; color: #e3e3e3; line-height: 1.6; }
+    main { max-width: 680px; margin: 0 auto; padding: 64px 24px; }
+    h1 { margin: 0 0 8px; font-size: 2rem; font-weight: 600; }
+    h1 span { color: #7cc4fa; }
+    p.sub { margin: 0 0 28px; color: #c4c7c5; }
+    ul { padding-left: 20px; color: #c4c7c5; }
+    li { margin-bottom: 8px; }
+    .links { margin-top: 32px; display: flex; gap: 16px; flex-wrap: wrap; }
+    a { color: #a8c7fa; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    footer { margin-top: 48px; font-size: 0.85rem; color: #8e918f; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Gemin<span>Eye</span></h1>
+    <p class="sub">Folders, 30-day Trash, Message Index &amp; optional cloud sync for Google Gemini.</p>
+    <ul>
+      <li>Colored folders with drag &amp; drop, inline dots, and archiving</li>
+      <li>30-day Trash bin with instant Undo and restore</li>
+      <li>Collapsible message outline sidebar and auto-collapsed responses</li>
+      <li>Optional multi-account Google OAuth cloud sync across devices</li>
+    </ul>
+    <div class="links">
+      <a href="${GITHUB_REPO_URL}" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+      <a href="/privacy">Privacy Policy</a>
+    </div>
+    <footer>GeminEye is an independent browser extension and is not affiliated with or endorsed by Google.</footer>
+  </main>
+</body>
+</html>`;
+}
+
+function renderPrivacyPage() {
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Privacy Policy — GeminEye</title>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #131314; color: #e3e3e3; line-height: 1.65; }
+    main { max-width: 720px; margin: 0 auto; padding: 56px 24px; }
+    h1 { margin: 0 0 6px; font-size: 1.85rem; }
+    h2 { margin: 28px 0 8px; font-size: 1.15rem; color: #a8c7fa; }
+    p, li { color: #c4c7c5; }
+    a { color: #a8c7fa; }
+    .muted { color: #8e918f; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Privacy Policy — GeminEye</h1>
+    <p class="muted">Last updated: December 24, 2026</p>
+    <p>GeminEye is an independent browser extension for Google Gemini and is not affiliated with or endorsed by Google.</p>
+
+    <h2>1. Local-Only Mode (Default)</h2>
+    <p>By default, GeminEye stores your folders, archived folders, trash list, and UI preferences locally in your browser. No data is sent to any server unless you explicitly sign in with Google to enable Cloud Sync.</p>
+
+    <h2>2. Optional Cloud Sync</h2>
+    <p>When you opt in by signing in with Google (using non-sensitive <code>openid</code>, <code>email</code>, and <code>profile</code> scopes), our Cloudflare Worker &amp; D1 database stores:</p>
+    <ul>
+      <li>Your Google account ID (<code>sub</code>) and email address, used strictly to identify your account and match your active Gemini session.</li>
+      <li>Your GeminEye folder names, colors, archived folders, chat IDs, chat titles, and 30-day trash list.</li>
+    </ul>
+    <p>We never read, collect, or store the contents of your Gemini conversations, never track browsing outside <code>gemini.google.com</code>, and never sell or share your data with third parties.</p>
+
+    <h2>3. Data Retention &amp; Deletion</h2>
+    <p>Chats in the Trash are automatically purged after 30 days. You can permanently delete all cloud data for your account at any time by clicking the trash icon next to your account in the GeminEye popup, which immediately deletes your row from Cloudflare D1 and signs you out.</p>
+
+    <h2>4. Contact</h2>
+    <p>Questions or privacy requests: <a href="${GITHUB_REPO_URL}">GitHub Repository</a> or <strong>technozamb19@gmail.com</strong>.</p>
+    <p style="margin-top:32px;"><a href="/">&larr; Back to GeminEye</a></p>
+  </main>
+</body>
+</html>`;
+}
 
 const GOOGLE_ENDPOINTS = {
     TOKEN_INFO: 'https://oauth2.googleapis.com/tokeninfo',
@@ -171,6 +274,14 @@ export default {
         }
 
         const url = new URL(request.url);
+
+        if (request.method === 'GET' && url.pathname === API_PATHS.HOME) {
+            return htmlResponse(renderHomePage());
+        }
+
+        if (request.method === 'GET' && url.pathname === API_PATHS.PRIVACY) {
+            return htmlResponse(renderPrivacyPage());
+        }
 
         if (request.method === 'GET' && url.pathname === API_PATHS.HEALTH) {
             return jsonResponse({ ok: true }, 200, request, env);
