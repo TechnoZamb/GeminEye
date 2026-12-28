@@ -10,7 +10,7 @@
 
     const SCRIPT_VERSION = (ext && ext.runtime && typeof ext.runtime.getManifest === 'function')
         ? ext.runtime.getManifest().version
-        : '3.2.14';
+        : '3.2.16';
     const OUTLINE_STORAGE_KEY = CFG.STORAGE_KEYS.OUTLINE_OPEN;
     const LEGACY_OUTLINE_STORAGE_KEY = CFG.STORAGE_KEYS.LEGACY_OUTLINE_OPEN;
     const FOLDERS_STORAGE_KEY = CFG.STORAGE_KEYS.FOLDERS;
@@ -900,6 +900,16 @@
             gap: 2px;
             padding: 0 0 0 var(--gem-sys-spacing--s, 8px);
             box-sizing: border-box;
+        }
+
+        /* Firefox usa scrollbar overlay (0px di layout invece degli 8px WebKit di Chrome): aggiungi padding destro */
+        @supports (-moz-appearance: none) {
+            .gmo-folders-body {
+                padding-inline-end: var(--gem-sys-spacing--s, 8px);
+            }
+            .gmo-sec-actions {
+                margin-inline-end: var(--gem-sys-spacing--s, 8px);
+            }
         }
 
         .gmo-folder-drop-indicator {
